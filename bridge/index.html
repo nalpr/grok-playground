@@ -306,7 +306,7 @@
     let dragging = false;
     let nextId = 1;
     let leftEdge = 200, rightEdge = 800, cliffTop = 320, waterY = 460;
-    let layoutW = 1200, playH = 600;
+    let layoutW = 1200, playH = 600, worldScale = 1, maxLenPx = 260, strainPx = 22;
     let engine = null, runner = null;
     let physBeams = [];
     let physPins = [];
@@ -337,7 +337,10 @@
       playH = viewH;
       const L = LEVELS[level];
       const scale = Math.min(viewW / 1100, viewH / 640, 1.15);
-      const gap = L.gap * Math.max(scale, viewW / 1400);
+      worldScale = Math.max(scale, viewW / 1400);
+      const gap = L.gap * worldScale;
+      maxLenPx = L.maxLen * worldScale;
+      strainPx = L.strain * worldScale;
       const minCliff = Math.max(150, 130 * scale + 40);
       const cx = viewW / 2;
       leftEdge = Math.max(minCliff, cx - gap / 2);
@@ -435,7 +438,7 @@
       if (!a || !b || a.id === b.id) return false;
       const d = Math.hypot(a.x - b.x, a.y - b.y);
       if (d < 36) return false;
-      if (d > LEVELS[level].maxLen) return false;
+      if (d > maxLenPx) return false;
       const dup = beams.some(beam =>
         (beam.a === a.id && beam.b === b.id) || (beam.a === b.id && beam.b === a.id)
       );
@@ -450,7 +453,7 @@
       }
       if (!validSpan(a, b)) {
         const d = a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0;
-        if (d > LEVELS[level].maxLen) setHint("That plank is too long");
+        if (d > maxLenPx) setHint("That plank is too long");
         else if (d < 36) setHint("A little longer!");
         else setHint("Tap two different dots");
         ping(200, 0.1, "sine", 0.05);
@@ -761,7 +764,7 @@
       runTime += dt;
       if (mode === "run" && runTime > 0.55 && !driveOn) driveOn = true;
 
-      const limit = LEVELS[level].strain;
+      const limit = strainPx;
       if (mode === "run") {
         for (const body of physBeams) {
           if (!body._beam || body._beam.broken) continue;
@@ -1153,10 +1156,10 @@
       if (mode !== "build" || !selected || !pointer) return;
       const target = jointAt(pointer.x, pointer.y) || { x: pointer.x, y: pointer.y, id: -1 };
       const d = Math.hypot(target.x - selected.x, target.y - selected.y);
-      const tooLong = d > LEVELS[level].maxLen;
+      const tooLong = d > maxLenPx;
       const ok = validSpan(selected, target.id >= 0 ? target : { id: -2, x: target.x, y: target.y }) && !tooLong;
       // if target is new point, validSpan may fail on missing dup; check length only
-      const lenOk = d >= 36 && d <= LEVELS[level].maxLen;
+      const lenOk = d >= 36 && d <= maxLenPx;
       const colorOk = (target.id >= 0 ? ok : lenOk) && beams.length < LEVELS[level].planks;
       const e = {
         x1: selected.x, y1: selected.y, x2: target.x, y2: target.y,
@@ -1288,7 +1291,7 @@
           placeBeam(selected, j);
           selected = j;
         } else if (!j && d0 >= 36) {
-          if (d0 > LEVELS[level].maxLen) {
+          if (d0 > maxLenPx) {
             setHint("That plank is too long");
             ping(200, 0.1, "sine", 0.05);
           } else {
@@ -1391,6 +1394,19 @@
     seedClouds();
     fish.x = (leftEdge + rightEdge) / 2;
     resetLevel(false);
+    if (new URLSearchParams(location.search).get("demo") === "1") {
+      setTimeout(() => {
+        const a = joints.find(j => j.anchor && Math.abs(j.x - leftEdge) < 3 && Math.abs(j.y - cliffTop) < 3);
+        const b = joints.find(j => j.anchor && Math.abs(j.x - rightEdge) < 3 && Math.abs(j.y - cliffTop) < 3);
+        if (a && b && validSpan(a, b)) placeBeam(a, b);
+        else if (a && b) {
+          const mid = findOrCreateJoint((a.x + b.x) / 2, cliffTop - 70);
+          placeBeam(a, mid);
+          placeBeam(mid, b);
+        }
+        setTimeout(startRun, 400);
+      }, 250);
+    }
     requestAnimationFrame(frame);
   })();
   </script>
