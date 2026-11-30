@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Story Machine · Grok Playground</title>
+<meta name="description" content="Feed the friendly machine a hero, a place, a thing and a feeling. It whirs and plays a little picture story.">
+<meta property="og:title" content="Story Machine">
+<meta property="og:description" content="Drag a hero, a place, a thing and a feeling into the machine. Watch your story come alive.">
+<meta name="theme-color" content="#ffe9b8">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📖</text></svg>">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <a class="ibtn" href="../" aria-label="Home">🏠</a>
+  <div class="title">📖⚙️</div>
+  <button class="ibtn" id="shelfBtn" aria-label="My stories">📚<span id="shelfCount"></span></button>
+</header>
+
+<main>
+  <section id="machineWrap">
+    <svg id="machine" viewBox="0 0 420 300" aria-label="Story machine"></svg>
+    <div id="machineBtns">
+      <button class="big ibtn" id="diceBtn" aria-label="Surprise me">🎲</button>
+      <button class="big ibtn go" id="goBtn" aria-label="Make the story">▶</button>
+      <button class="big ibtn" id="clearBtn" aria-label="Empty the machine">🧹</button>
+    </div>
+  </section>
+  <section id="trays"><div id="tabs"></div><div id="chips"></div></section>
+</main>
+
+<div id="hand" aria-hidden="true">👆</div>
+<div id="intro"></div>
+
+<div id="story" hidden>
+  <svg id="scene" viewBox="0 0 800 450" preserveAspectRatio="xMidYMid slice"></svg>
+  <div id="caption" hidden></div>
+  <div id="dots"></div>
+  <div id="storyBar">
+    <button class="ibtn" id="closeStory" aria-label="Close">✖</button>
+    <button class="ibtn" id="prevS" aria-label="Back">⏮</button>
+    <button class="ibtn" id="playS" aria-label="Play or pause">⏸</button>
+    <button class="ibtn" id="nextS" aria-label="Next">⏭</button>
+    <button class="ibtn" id="capBtn" aria-label="Show words">💬</button>
+    <button class="ibtn" id="talkBtn" aria-label="Read aloud">🔇</button>
+    <button class="ibtn" id="againBtn" aria-label="Make it again">🔀</button>
+  </div>
+</div>
+
+<div id="shelf" hidden>
+  <div class="shelfHead"><span>📚</span><button class="ibtn" id="closeShelf" aria-label="Close">✖</button></div>
+  <div id="shelfList"></div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
