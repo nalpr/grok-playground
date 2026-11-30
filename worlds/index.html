@@ -36,6 +36,7 @@ canvas#c{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;touch-act
 @keyframes shake{25%{transform:translateX(-10px)}75%{transform:translateX(10px)}}
 .toast{position:fixed;left:50%;top:22%;transform:translate(-50%,-50%);font-size:34px;font-weight:900;text-align:center;text-shadow:0 4px 0 rgba(0,0,0,.4);pointer-events:none;z-index:6;transition:opacity .5s;width:92vw}
 @media (min-width:700px){.chip{width:84px;height:90px}.chip b{font-size:38px}.title{font-size:32px}}
+#gp-home-planet{top:max(12px,env(safe-area-inset-top))!important;bottom:auto!important;right:max(88px,calc(env(safe-area-inset-right) + 88px))!important}
 </style>
 </head>
 <body>
@@ -324,5 +325,6 @@ showBars();
 const q=new URLSearchParams(location.search);if(q.get('w')){setTimeout(()=>{screen='world';const a=WBY[q.get('w')],b=WBY[q.get('mix')];enterWorld(a,b?[a,b]:null);zoomIn=0},50)}else if(q.get('s')==='home'){introT=9;screen='home';showBars()}else if(q.get('s')==='match'){screen='match';showBars();newRound()}
 requestAnimationFrame(frame);
 </script>
+<script src="../start/home-button.js" defer onerror="this.remove()"></script>
 </body>
 </html>
