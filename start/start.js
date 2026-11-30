@@ -93,7 +93,7 @@ function showUI() { [$home, $sound, $grown].forEach(b => b.classList.remove('hid
 function startWorld(skip) {
   phase = 'reveal'; phaseT = 0; showUI();
   try { sessionStorage.setItem('gp-seeded', '1'); } catch (e) {}
-  if (skip) { cam.s = FIT * 1.6; tweenTo(0, 0, FIT, 1.1); } else { cam.s = FIT * 3.4; cam.x = cam.y = 0; }
+  if (skip) { cam.s = FIT * 1.6; tweenTo(0, 0, FIT, 1.1, () => { phase = 'world'; }); phaseT = 1.1; } else { cam.s = FIT * 3.4; cam.x = cam.y = 0; }
 }
 function doBurst() {
   phase = 'burst'; phaseT = 0; buzz([15, 30, 25]);
