@@ -263,11 +263,11 @@ $("#capBtn").onclick=()=>{prefs.cap=!prefs.cap;savePrefs();syncToggles();$("#cap
 $("#talkBtn").onclick=()=>{prefs.talk=!prefs.talk;savePrefs();syncToggles();speak(story.texts[scene])};
 $("#againBtn").onclick=()=>{const st=makeStory(story.p,Math.floor(Math.random()*1e9));addToShelf(st);openStory(st)};
 const GROUND={ocean:"#ffe2a8",mountain:"#7ccf6a",city:"#6b6f7a",forest:"#6cc25c",space:"#b8b8c8",factory:"#8a7a9a"};
-function frame(svg){const portrait=innerHeight>innerWidth*1.1;
-  if(portrait){svg.setAttribute("viewBox","140 0 520 450");svg.setAttribute("preserveAspectRatio","xMidYMid meet");
-    const night=story.p.where==="space"||(scene===3&&story.p.feel==="sleepy");const top=story.p.where==="factory"?"#f2dcc8":SKY[night?"night":story.sky][0];
-    const h=innerWidth*450/520,t=(innerHeight-h)/2;$("#story").style.background=`linear-gradient(${top} ${Math.round(t+h*.5)}px, ${GROUND[story.p.where]} ${Math.round(t+h*.5)}px)`;}
-  else{svg.setAttribute("viewBox","0 0 800 450");svg.setAttribute("preserveAspectRatio","xMidYMid slice");$("#story").style.background="#000"}}
+function frame(svg){const W=document.documentElement.clientWidth,H=document.documentElement.clientHeight,portrait=H>W*1.1;
+  if(portrait){svg.setAttribute("viewBox","150 30 500 420");svg.setAttribute("preserveAspectRatio","xMidYMax meet");svg.style.height=Math.max(200,H-165)+"px";
+    const ov=scene===3&&(story.p.feel==="sleepy"||story.p.where==="space");const top=ov?"#151c4f":story.p.where==="factory"?"#f2dcc8":SKY[story.p.where==="space"?"night":story.sky][0];const gc=ov?"#3b4070":GROUND[story.p.where];
+    const h=W*420/500,t=Math.max(200,H-165)-h;$("#story").style.background=`linear-gradient(${top} ${Math.round(t+h*.5)}px, ${gc} ${Math.round(t+h*.5)}px)`;}
+  else{svg.style.height="";svg.setAttribute("viewBox","0 0 800 450");svg.setAttribute("preserveAspectRatio","xMidYMid slice");$("#story").style.background="#000"}}
 addEventListener("resize",()=>{if(story&&!$("#story").hidden)frame($("#scene"))});
 // swipe
 (()=>{let sx=null;const s=$("#scene");s.addEventListener("pointerdown",e=>{sx=e.clientX});s.addEventListener("pointerup",e=>{if(sx==null)return;const dx=e.clientX-sx;sx=null;if(dx<-50&&scene<3){scene++;showScene()}else if(dx>50&&scene>0){scene--;showScene()}else if(Math.abs(dx)<10){playing=!playing;if(scene<3)showScene()}})})();
