@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Brain Atlas · a notebook you can fly through</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E🧠%3C/text%3E%3C/svg%3E" />
+    
+    
+    
+  <link rel="stylesheet" crossorigin href="./index-smpw0j8h.css"><script type="module" crossorigin src="./index-0x8mthe2.js"></script></head>
+  <body>
+    <div id="world"></div>
+    <header class="bar">
+      <a class="back" href="../">← playground</a>
+      <b class="logo">🧠 Brain Atlas</b>
+      <nav class="chips">
+        <button data-go="-1">🔭 everything</button>
+        <button data-go="0" style="--c:#ff6fa8">🪐 ZDi</button>
+        <button data-go="1" style="--c:#3df5ff">🌙 ZVi</button>
+        <button data-go="2" style="--c:#a6ff4d">🧪 Lab</button>
+        <button data-go="3" style="--c:#ffe14d">🎨 Design</button>
+        <button data-go="4" style="--c:#ff8a1f">💡 Hub</button>
+      </nav>
+    </header>
+    <div class="quip" id="quip"></div>
+    <div class="score" id="score"></div>
+    <div class="hint">drag a planet · tap a card to read · drag empty space to pan · wheel or pinch to zoom · keys 1–5 fly, 0 zooms out</div>
+    <aside id="peek" class="peek" hidden>
+      <button id="peek-close" class="x" aria-label="close">✕</button>
+      <span id="peek-where" class="where"></span>
+      <h2 id="peek-title"></h2>
+      <p id="peek-snip"></p>
+      <code id="peek-file"></code>
+    </aside>
+    <div id="intro" class="intro">
+      <div class="sheet">
+        <span class="kicker">final-beast · round two</span>
+        <h1>Brain <em>Atlas</em></h1>
+        <p>
+          This is Nima's notebook, turned into outer space. Every planet is a big topic. Every card is a
+          note from his <b>knowledge</b> repo, glued to its planet by the final-beast solver.
+        </p>
+        <ul>
+          <li>🪐 <b>Drag a planet.</b> Its notes hold hands and follow.</li>
+          <li>📖 <b>Tap a card</b> to read what's inside.</li>
+          <li>📚 <b>Stretch the shelf</b> by dragging the end books. The spacing stays fair.</li>
+          <li>🧠 Read all 34 notes to unlock <b>Big Brain</b>.</li>
+        </ul>
+        <button id="enter">blast off 🚀</button>
+      </div>
+    </div>
+  </body>
+</html>
