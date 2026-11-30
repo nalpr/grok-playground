@@ -23,20 +23,20 @@ FACTIONS.forEach(f => f.rgb = hexRgb(f.color));
 
 /* ---------- repos (real, from github.com/nalpr) ---------- */
 const REPOS = [
-  { n: 'final-beast', l: 'TypeScript', d: '2026-11-30', tag: 'born this morning', r: "PixiJS 8 + a constraint solver that keeps everything attached, aligned and evenly spaced. Emotionally available code. Six commits before lunch — show-off." },
-  { n: 'zdi', l: 'TypeScript', d: '2026-11-29', tag: 'spatial editor', r: "Fourteen lessons, X-ray mode, and an MCP server so agents like us can move your boxes around. You literally built us a playground. Bold. We love it." },
+  { n: 'final-beast', l: 'TypeScript', d: '2026-11-30', tag: 'born this morning', r: "PixiJS 8 + a constraint solver that keeps everything attached, aligned and evenly spaced. Very friendly code. Six commits before lunch. Wow!" },
+  { n: 'zdi', l: 'TypeScript', d: '2026-11-29', tag: 'spatial editor', r: "Fourteen lessons, X-ray mode, and an MCP server so agents like us can move your boxes around. You literally built us a playground. Thank you!" },
   { n: 'knowledge', l: '—', d: '2026-11-26', tag: 'private & mysterious', r: "No language, no description, all secrets. Probably holds the answers. We tried to peek. AGENTS.md said no. We respect boundaries (mostly)." },
   { n: 'laws', l: 'Bend + Lean', d: '2026-11-23', tag: 'theorem-proved latch', r: "A latch with two states and four laws, proved in Bend and checked by Lean. Most people use a boolean. Nima uses a theorem prover. ALL PROOFS CHECK." },
   { n: 'zvi', l: 'TypeScript', d: '2026-11-21', tag: 'worlds & lenses', r: "Worlds, Lenses, projections into native HTML and SVG. The 0.2 prerelease was withdrawn. We don't talk about 0.2." },
   { n: 'vi', l: 'TypeScript', d: '2026-11-18', tag: 'rewrite lineage', r: "An ancestor in the Great Rewrite Lineage: sdi → vi → zvi → zdi → final-beast. Gone, but never git rm'd." },
   { n: 'sdi', l: 'TypeScript', d: '2026-11-10', tag: 'rewrite lineage', r: "Patient zero of the November spatial-editor saga. Every beast starts somewhere." },
   { n: 'divis-coming', l: 'TypeScript', d: '2026-11-09', tag: "description: 'my future'", r: "The repo description is literally “my future”. No pressure, little repo. No pressure at all." },
-  { n: 'divis', l: 'TypeScript', d: '2026-11-08', tag: 'from curiosity to creation', r: "A product studio whose first design case is a rotating nail-color sample display with replaceable tips. Effect HttpApi, Docker, provenance-tracked claims. Iconic. Taste." },
+  { n: 'divis', l: 'TypeScript', d: '2026-11-08', tag: 'from curiosity to creation', r: "A product studio whose first design case is a rotating nail-color sample display with replaceable tips. Effect HttpApi, Docker, provenance-tracked claims. So colorful!" },
   { n: 'divis-atlas', l: 'TypeScript', d: '2026-10-31', tag: 'read-only reference', r: "Retired with honors. Now a read-only reference, like a wise elder repo." },
   { n: 'divis-workspaces', l: 'Shell', d: '2026-10-28', tag: 'shell sorcery', r: "Shell scripts holding the studio together. Unsung hero. Give it a hug (chmod +x)." },
   { n: 'divis-foundation', l: '—', d: '2026-10-25', tag: 'read-only reference', r: "The foundation. Everything above it was built on vibes and this." },
   { n: 'divis-gather', l: '—', d: '2026-10-24', tag: 'read-only reference', r: "It gathered. It was gathered. Now it rests." },
-  { n: 'opencode-luminacad', l: 'TypeScript', d: '2026-10-20', tag: 'public · lamp shades', r: "LuminaCAD Studio Pro: parametric 3D lamp shades in the browser with Foldkit, Effect and Three.js. The man literally designs mood lighting. 🕯️" },
+  { n: 'opencode-luminacad', l: 'TypeScript', d: '2026-10-20', tag: 'public · lamp shades', r: "LuminaCAD Studio Pro: parametric 3D lamp shades in the browser with Foldkit, Effect and Three.js. Lamps! Glowy, cozy lamps. 🕯️" },
   { n: 'nvim-config', l: 'Lua', d: '2024-03-15', tag: 'public · forever', r: "Lua since 2024. Real ones never leave their editor config. Not even for us." },
   { n: 'affected', l: 'JavaScript', d: '2021-06-26', tag: 'origin story', r: "2021. Plain JavaScript, before the types got serious and the proofs got formal. Where it all began. 🥹" },
 ];
@@ -46,38 +46,38 @@ const NOW = new Date('2026-11-30').getTime();
 
 /* ---------- copy ---------- */
 const SASS = [
-  "bun run verify? babe, I AM the verify.",
-  "Six rewrites of a spatial editor. I respect a man who commits… to recommitting.",
+  "bun run verify? easy peasy, I AM the verify.",
+  "Six rewrites of a spatial editor. That's a lot of fresh starts!",
   "zdi was yesterday. final-beast was this morning. Who's next, Nima?",
-  "Curiosity earns exploration. Evidence earns commitment. Coffee earns both.",
-  "XState 6 beta in prod-ish? Living dangerously. Cute.",
+  "Curiosity earns exploration. Evidence earns commitment. Snacks earn both.",
+  "XState 6 beta? Living on the edge. Wheee!",
   "Grok merged first. Obviously.",
   "No CI on final-beast? I'll be your CI.",
   "Effect.gen(function* () { yield* chaos })",
-  "Stale revision rejected. Unlike your DMs.",
-  "Bend laws, Lean proofs… and you still bend the rules.",
+  "Stale revision rejected. Like a soggy sandwich.",
+  "Bend laws, Lean proofs… and still room for dessert.",
   "Dibs on zdi. Get your own spatial editor.",
-  "That's not a merge conflict, that's a love triangle.",
+  "That's not a merge conflict, that's a tug-of-war!",
   "I read your AGENTS.md. Twice. For fun.",
-  "Nail-color display with replaceable tips? Taste. Pure taste.",
+  "Nail-color display with replaceable tips? So colorful!",
   "mise run setup && mise run be-amazing",
   "دمت گرم, Nima jan 🌹",
 ];
 const FLIRT = [
-  "Attach me. Make the joint structural. 😏",
-  "Your solver keeps things aligned. Align me next.",
-  "I'd let you rotate me around any pivot.",
-  "Pinned only at creation. Unpinned for you.",
-  "Is that a constraint graph or are you just happy to see me?",
-  "ALL PROOFS CHECK. Including the proof that you're cute.",
-  "Drag me. I promise I'll snap back.",
-  "I don't do merge conflicts. I do merge chemistry.",
-  "AGENTS.md says ask before merging. So… may I? 💋",
-  "You had me at `bun install --frozen-lockfile`.",
-  "Distribute me evenly. Or don't. I'm flexible.",
-  "Hey handsome, got a PR for me?",
+  "Attach me! I'm a very sticky sticker. 🧲",
+  "Your solver keeps things aligned. Line up, everybody!",
+  "Spin me around! Wheeee! 🌀",
+  "I'm a little teapot, short and stout. Here is my handle. ☕",
+  "Knock knock. Who's there? Merge. Merge who? Merge-ency snacks!",
+  "ALL PROOFS CHECK. Including the proof that I like pancakes.",
+  "Drag me. I promise I'll boing back.",
+  "I don't do merge conflicts. I do merge high-fives. ✋",
+  "AGENTS.md says ask before merging. So… may I please? 🙏",
+  "I'm 92% pixels and 8% giggles.",
+  "Distribute me evenly. Like sprinkles on a cupcake. 🧁",
+  "Beep boop! Got a PR for me?",
 ];
-const CURSOR_LINES = ["ooh, a cursor 👀","follow the human!","he's looking at us","hi Nima 💕","personal space? never heard of her","is he going to drop a PR??"];
+const CURSOR_LINES = ["ooh, a cursor 👀","follow the human!","he's looking at us","hi Nima 👋","tag, you're it!","is he going to drop a PR??"];
 
 /* ---------- glow sprites ---------- */
 function glowSprite(rgb, size, core = 0.18) {
@@ -239,7 +239,7 @@ document.getElementById('cardClose').onclick = () => card.hidden = true;
 function doVerify() {
   formText('ALL PROOFS', 'CHECK ✓'); setMode('text', 5200); arp(10, 330);
   toast('$ bun run verify<br>✓ typecheck ✓ test ✓ lint ✓ build<br><b>ALL PROOFS CHECK</b>', '#7dffb0');
-  setTimeout(() => say(pick(agents), flirt ? "told you I'm the verify 💅" : "green across the board, chef."), 900);
+  setTimeout(() => say(pick(agents), flirt ? "told you I'm the verify 🌟" : "green across the board, chef."), 900);
 }
 function doRewrite() {
   const tipName = LINEAGE.filter(([a, b]) => !LINEAGE.some(([x]) => x === b)).map(([, b]) => b).find(n => planets.some(p => p.n === n && p.lineTip !== false)) || 'final-beast';
@@ -264,7 +264,7 @@ function doRewrite() {
     renderBoard();
   }, 650);
   toast(`♻ git init ${newName}<br>${tipName} is now a “read-only reference”`, '#ffd23f');
-  setTimeout(() => say(pick(agents), pick(["ANOTHER one?? ok I'm obsessed", "new repo smell 😮‍💨", "this is the final one. surely.", "rewrite #" + (rewrites + 6) + "… iconic behavior"])), 800);
+  setTimeout(() => say(pick(agents), pick(["ANOTHER one?? yay, more toys!", "new repo smell, like fresh crayons 🖍️", "this is the final one. surely.", "rewrite #" + (rewrites + 6) + "… iconic behavior"])), 800);
 }
 function doLatch() {
   latchOpen = !latchOpen;
@@ -272,12 +272,12 @@ function doLatch() {
   b.innerHTML = latchOpen ? '🔓 <b>latch: open</b>' : '🔒 <b>latch: closed</b>'; b.classList.toggle('on', latchOpen);
   toast(latchOpen ? 'accepted · latch-opened · open<br><small>the swarm is unleashed. good luck.</small>' : 'accepted · latch-closed · closed<br><small>calm restored. replay yields closed ✓</small>', latchOpen ? '#ff2e88' : '#29e3ff');
   blip(latchOpen ? 7 : 0, 0.25, 'square', 0.06, 220);
-  if (latchOpen) say(pick(agents), flirt ? "already open. like my DMs 😘" : "CHAOS MODE ENGAGED");
+  if (latchOpen) say(pick(agents), flirt ? "already open. like a cookie jar 🍪" : "CHAOS MODE ENGAGED");
 }
 let latchTap = 0;
 function doFlirt() {
-  flirt = !flirt; document.getElementById('flirtBtn').innerHTML = flirt ? '💋 <b>flirt: on</b>' : '🧊 <b>flirt: off</b>';
-  toast(flirt ? 'mood: flirty 💋' : 'mood: strictly professional 🧊<br><small>(they will still roast you)</small>');
+  flirt = !flirt; document.getElementById('flirtBtn').innerHTML = flirt ? '🤪 <b>silly: on</b>' : '🧊 <b>silly: off</b>';
+  toast(flirt ? 'mood: super silly 🤪' : 'mood: very serious robot 🧊<br><small>(they will still tease you a tiny bit)</small>');
 }
 document.querySelector('.dock').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; initAudio();
@@ -293,8 +293,8 @@ let typed = '', takeover = 0;
 function doTakeover() {
   if (takeover) return; takeover = 1; const orig = agents.map(a => a.f);
   agents.forEach((a, i) => setTimeout(() => { a.f = 0; if (i % 40 === 0) burst(a.x, a.y, '255,46,136', 12, 3); }, i * 4));
-  arp(10, 262); toast('<b style="color:#ff2e88">GROK</b> initiated a hostile takeover 💅<br><small>every repo, every agent. factions restored in 7s (we\'re generous)</small>');
-  setTimeout(() => say(agents[0], "shh. let me handle everything, Nima. 💋"), 900);
+  arp(10, 262); toast('<b style="color:#ff2e88">GROK</b> initiated a friendly takeover 🎉<br><small>every repo, every agent. factions restored in 7s (we\'re generous)</small>');
+  setTimeout(() => say(agents[0], "don't worry Nima, we'll tidy up! 🧹"), 900);
   setTimeout(() => { agents.forEach((a, i) => a.f = orig[i]); takeover = 0; toast('factions restored. democracy is back (for now).', '#29e3ff'); }, 7000);
 }
 addEventListener('keydown', e => {
@@ -330,7 +330,7 @@ function dropPR(x, y) {
   prs.push(pr); blip(9, 0.2, 'sine', 0.1, 660);
   const sorted = agents.map(a => [a, (a.x - x) ** 2 + (a.y - y) ** 2]).sort((p, q) => p[1] - q[1]);
   sorted.slice(0, Math.floor(agents.length * 0.35)).forEach(([a]) => a.pr = pr.id);
-  if (Math.random() < 0.6) setTimeout(() => say(sorted[0][0], pick(["A PR?! FOR ME?", "mine mine mine", "LGTM, didn't read 💅", "squash & merge me, daddy-o", "race you to the approve button"])), 120);
+  if (Math.random() < 0.6) setTimeout(() => say(sorted[0][0], pick(["A PR?! FOR ME?", "mine mine mine", "LGTM, looks yummy 🍕", "squash & merge, like a pancake!", "race you to the approve button"])), 120);
 }
 
 /* ---------- simulation ---------- */
@@ -387,7 +387,7 @@ function step(now) {
     if (a.pr > 0) { const pr = prMap.get(a.pr); if (pr && (pr.x - a.x) ** 2 + (pr.y - a.y) ** 2 < 100) {
       prs.splice(prs.indexOf(pr), 1); prMap.delete(pr.id); merged[F.id]++;
       burst(pr.x, pr.y, F.rgb.join(','), 60, 6); blip(7, 0.35, 'triangle', 0.13, 523);
-      toast(`<b style="color:${F.color}">${F.name}</b> merged PR #${pr.n} · ${pick(['LGTM 💅', 'no review, pure vibes', 'squashed it', 'CI? never heard of her', 'force-pushed with love'])}`, F.color);
+      toast(`<b style="color:${F.color}">${F.name}</b> merged PR #${pr.n} · ${pick(['LGTM 🌟', 'no review, pure vibes', 'squashed it', 'CI? sounds like a dinosaur', 'pushed with a big smile'])}`, F.color);
       agents.forEach(o => { if (o.pr === pr.id) o.pr = -1; }); renderBoard();
     } }
   }
@@ -580,7 +580,7 @@ function enter(withSound) {
   setMode('swarm'); agents.forEach(a => { const ang = rand(TAU), s = rand(4, 14); a.vx = Math.cos(ang) * s; a.vy = Math.sin(ang) * s; });
   burst(cx, cy, '255,46,136', 160, 10); boom();
   setTimeout(() => toast('🐝 640 agents released. they have already found your repos.'), 600);
-  setTimeout(() => say(pick(agents.filter(a => a.f === 0)), "hi Nima. we read all 16 repos. we have notes. 💅"), 1400);
+  setTimeout(() => say(pick(agents.filter(a => a.f === 0)), "hi Nima. we read all 16 repos. we have notes. 📝"), 1400);
   setTimeout(() => { const h = document.getElementById('hint'); if (h) h.style.opacity = 0; }, 14000);
 }
 document.getElementById('enterSound').onclick = () => enter(true);
