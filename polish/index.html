@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Divis Polish Bar: spin, paint, mix</title>
+<meta name="description" content="A spinning shelf of shiny nail polish. Tap a bottle to paint a nail, then mix your own silly colour in the lab." />
+<meta name="theme-color" content="#2a1236" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232a1236'/%3E%3Crect x='11' y='14' width='10' height='13' rx='3' fill='%23ff5fa2'/%3E%3Crect x='13.5' y='4' width='5' height='10' rx='2' fill='%23f3c46b'/%3E%3C/svg%3E" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;1,9..144,500;1,9..144,600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="./polish.css" />
+</head>
+<body>
+<canvas id="stage" aria-label="A spinning shelf of nail polish bottles. Drag to spin, tap a bottle to paint."></canvas>
+
+<header class="top">
+  <a class="back" href="../">← playground</a>
+  <h1>Divis <em>Polish Bar</em></h1>
+  <button id="muteBtn" class="pill" aria-pressed="true">sound: on</button>
+</header>
+
+<div id="hint">drag to spin · tap a bottle to paint</div>
+
+<section class="front" aria-live="polite">
+  <i id="bswatch"></i>
+  <div><b id="bname">Bubblegum Rocket</b><span id="bline">Blasts off at 3… 2… pink!</span></div>
+</section>
+
+<aside class="panel" aria-label="Your hand">
+  <div class="bubble" id="bubble" role="status"></div>
+  <svg id="hand" viewBox="0 0 330 330" role="img" aria-label="A cartoon hand with five nails. Tap a nail to choose which one to paint next."></svg>
+  <div class="row">
+    <button id="allBtn" class="pill hot">paint all 5</button>
+    <button id="rainbowBtn" class="pill">rainbow</button>
+    <button id="wipeBtn" class="pill">wipe</button>
+    <button id="skinBtn" class="pill">new hand</button>
+  </div>
+  <button id="labBtn" class="lab-btn">🧪 the mixing lab <span>make your own colour →</span></button>
+</aside>
+
+<section id="lab" aria-hidden="true" aria-label="Mixing lab">
+  <div class="lab-card">
+    <button id="labClose" class="x" aria-label="close lab">×</button>
+    <h2>The Mixing <em>Lab</em></h2>
+    <p id="labName" class="lab-name">Tap colours to drop them in!</p>
+    <div class="lab-body">
+      <div class="beaker"><div id="beakerLiquid"></div><span class="bub b1"></span><span class="bub b2"></span><span class="bub b3"></span></div>
+      <div class="lab-side">
+        <div id="labPalette" class="palette"></div>
+        <div id="drops" class="drops"></div>
+        <div class="row">
+          <button class="pill" data-shimmer="gloss" aria-pressed="true">gloss</button>
+          <button class="pill" data-shimmer="matte" aria-pressed="false">matte</button>
+          <button class="pill" data-shimmer="glitter" aria-pressed="false">glitter</button>
+          <button class="pill" data-shimmer="chrome" aria-pressed="false">chrome</button>
+        </div>
+        <div class="row">
+          <button id="shake" class="pill">shake it!</button>
+          <button id="bottleIt" class="pill hot">bottle it →</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+<script type="module" src="./polish.js"></script>
+</body>
+</html>
