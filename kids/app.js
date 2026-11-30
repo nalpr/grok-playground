@@ -67,6 +67,7 @@ const rand = (a, b) => a + Math.random() * (b - a);
 /* ---------- canvas + world ---------- */
 const cv = $('cv'), g = cv.getContext('2d');
 let W = 800, H = 600, S = 1, DPR = 1, GT = 560; // GT = ground top
+const cam = { y: 0 }; let lasso = null, pinchOut = null, famId = 0;
 let engine = null, mc = null, scene = null, raf = 0, acc = 0, last = 0, frameN = 0;
 const mouse = Mouse.create(cv);
 // Matter's mouse blocks page wheel scrolling; we don't need wheel at all.
@@ -179,6 +180,7 @@ function drawTrails(b) {
 function draw() {
   g.setTransform(DPR, 0, 0, DPR, 0, 0);
   scene.bg ? scene.bg() : drawSky();
+  g.translate(0, -cam.y); // camera: world below follows the action
   const gb = Composite.allBodies(engine.world).find((b) => b.label === 'ground'); if (gb) drawGround(gb.plugin.groundFill);
   scene.under && scene.under();
   const bodies = Composite.allBodies(engine.world);
@@ -187,7 +189,8 @@ function draw() {
   for (const b of bodies) drawBody(b);
   scene.over && scene.over();
   drawFx();
-  drawRipples(); drawHint();
+  drawRipples(); drawHint(); drawFamilies();
+  if (lasso && lasso.length > 1) { g.strokeStyle = '#ff8fab'; g.lineWidth = 6; g.setLineDash([2, 12]); g.lineCap = 'round'; g.beginPath(); g.moveTo(lasso[0].x, lasso[0].y); for (const q of lasso) g.lineTo(q.x, q.y); g.stroke(); g.setLineDash([]); emojiAt('🪢', lasso[lasso.length - 1].x, lasso[lasso.length - 1].y - 30, 30 * S + 12); }
   if (mc && mc.body) { const m = mouse.position; g.fillStyle = '#ffffff99'; g.beginPath(); g.arc(m.x, m.y, 16 * S + 6, 0, 7); g.fill(); emojiAt('✊', m.x, m.y, 30 * S + 12); }
 }
 
@@ -203,7 +206,11 @@ function frame(t) {
   }
   if (mc && mc.body) { const b = mc.body, held = performance.now() - (b.plugin.grabT || 0); if (held > 380 && !b.plugin.lifted) { b.plugin.lifted = true; blip(700, 0.25, 'sine', 0.08, 1.6); } }
   for (const b of Composite.allBodies(engine.world)) { const p = b.plugin; const tgt = p.lifted && mc.body === b ? 1 : 0; if (p.lift || tgt) p.lift = (p.lift || 0) + (tgt - (p.lift || 0)) * 0.2; }
-  critterStep();
+  critterStep(); familyStep();
+  // camera: softly follow the tallest thing / the thing in your hand so towers stay in frame
+  let top = Infinity; for (const b of Composite.allBodies(engine.world)) if (!b.isStatic && b.label !== 'critter' && !b.plugin.balloon && (b === mc.body || b.speed < 1.5)) top = Math.min(top, b.bounds.min.y);
+  const ty = Math.max(-H * 1.2, Math.min(0, top - 110 * S - 40)); cam.y += (ty - cam.y) * (mc.body ? 0.08 : 0.04);
+  Mouse.setOffset(mouse, { x: 0, y: cam.y });
   draw();
 }
 let progress = new Set(), noticeShown = false, popTimer = 0;
@@ -226,7 +233,7 @@ function setTools(list) {
 
 /* ---------- direct gestures: tap, swipe/fling, hold-drag (Matter), pinch to resize ---------- */
 let down = null; const ptrs = new Map(); let pinch = null; const ripples = []; let lastTouch = 0;
-const local = (e) => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+const local = (e) => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top + cam.y }; };
 const visibleBodies = () => Composite.allBodies(engine.world).filter((b) => !b.plugin.hidden && b.label !== 'ground' && b.label !== 'wall');
 cv.addEventListener('pointerdown', (e) => {
   audio(); askMotion(); if (!scene) return; const q = local(e); ptrs.set(e.pointerId, q); lastTouch = performance.now(); scene.touched = true;
@@ -235,11 +242,14 @@ cv.addEventListener('pointerdown', (e) => {
   if (ptrs.size === 2 && scene.pinch !== false) {
     const [p1, p2] = [...ptrs.values()], mid = { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 };
     const target = mc.body || (down && down.hit) || Query.point(visibleBodies(), mid)[0] || Query.point(visibleBodies(), p1)[0];
+    if (!(target && !target.isStatic)) { pinchOut = { d: Math.hypot(p1.x - p2.x, p1.y - p2.y) }; lasso = null; down = null; }
     if (target && !target.isStatic) { pinch = { b: target, d: Math.hypot(p1.x - p2.x, p1.y - p2.y), a: Math.atan2(p2.y - p1.y, p2.x - p1.x), s: 1 }; mc.constraint.bodyB = null; mc.body = null; down = null; }
   }
 });
 cv.addEventListener('pointermove', (e) => {
   if (!ptrs.has(e.pointerId)) return; ptrs.set(e.pointerId, local(e));
+  if (pinchOut && ptrs.size >= 2) { const [p1, p2] = [...ptrs.values()]; if (Math.hypot(p1.x - p2.x, p1.y - p2.y) / (pinchOut.d || 1) < 0.6) { pinchOut = null; ptrs.clear(); goHome(); } return; }
+  if (down && !down.hit && ptrs.size === 1 && scene.lasso && !mc.body) { const q = local(e); if (!lasso) { lasso = [{ x: down.x, y: down.y }]; lasso.mask = mc.collisionFilter.mask; mc.collisionFilter.mask = 0; } const l = lasso[lasso.length - 1]; if (Math.hypot(q.x - l.x, q.y - l.y) > 8) lasso.push(q); }
   if (pinch && ptrs.size >= 2) {
     const [p1, p2] = [...ptrs.values()], d = Math.hypot(p1.x - p2.x, p1.y - p2.y), k = d / (pinch.d || 1);
     const ns = Math.max(0.4, Math.min(3, pinch.s * k)), f = ns / pinch.s;
@@ -250,7 +260,9 @@ cv.addEventListener('pointermove', (e) => {
 });
 const endPtr = (e) => {
   const had = ptrs.delete(e.pointerId); if (!had || !scene) return;
+  if (pinchOut) { if (ptrs.size < 2) pinchOut = null; down = null; return; }
   if (pinch) { if (ptrs.size < 2) { pinch = null; down = null; } return; }
+  if (lasso) { const L = lasso; lasso = null; down = null; mc.collisionFilter.mask = L.mask; closeLasso(L); return; }
   if (!down) return; const q = local(e), dx = q.x - down.x, dy = q.y - down.y, dt = performance.now() - down.t, dist = Math.hypot(dx, dy);
   const th = Query.point(visibleBodies(), q)[0];
   if (dist < 14 && dt < 450 && th && th.label === 'critter') { const k = th.plugin.critter; k.mood = 'happy'; k.moodT = 80; Body.setVelocity(th, { x: 0, y: -7 * Math.sqrt(S + 0.3) }); fx.push({ e: '💖', x: th.position.x, y: th.position.y - 20, vy: -1.4, life: 60 }); [880, 1100, 1320].forEach((f, i) => setTimeout(() => blip(f, 0.08, 'sine', 0.08), i * 70)); }
@@ -323,7 +335,8 @@ function stopStation() {
   engine = null; scene = null;
 }
 function goHome() {
-  stopStation(); $('play').classList.remove('active'); $('hub').classList.add('active', 'again'); history.replaceState(null, '', location.pathname); renderHub();
+  stopStation(); cam.y = 0; lasso = null; pinchOut = null;
+  if (typeof isl !== 'undefined') { const back = savedView || { s: 1, x: 0, y: 0 }; view.s = back.s * 2.6; applyView(false); requestAnimationFrame(() => { Object.assign(view, back); applyView(true); }); } $('play').classList.remove('active'); $('hub').classList.add('active', 'again'); history.replaceState(null, '', location.pathname); renderHub();
   const n = Object.keys(stickers).length;
   const msg = n === 0 ? "Hi! I'm Hoot. Tap a place to play!" : n >= STATIONS.length ? 'WOW! You found every sticker! You are a real scientist!' : `You have ${n} sticker${n > 1 ? 's' : ''}! Where next?`;
   $('hubBubble').textContent = n === 0 ? '👆 🏝️' : '⭐'.repeat(n); speak(msg);
@@ -372,6 +385,7 @@ function cfStep() {
 /* =================================================================
    STATIONS
    ================================================================= */
+function mkC(o) { const pl = o.plugin; const c = Constraint.create(o); c.plugin = Object.assign({}, c.plugin, pl); return c; }
 const hold = (b, x, y, a = 0) => { Body.setPosition(b, { x, y }); Body.setVelocity(b, { x: 0, y: 0 }); Body.setAngle(b, a); Body.setAngularVelocity(b, 0); };
 
 /* 1) Push & Pull ------------------------------------------------- */
@@ -564,11 +578,12 @@ function makeBuild(api) {
   for (let i = 0; i < 3; i++) { shape = 'square'; const b = box(W * 0.25 + i * 4, GT - u / 2 - i * u, u, u, { friction: 0.9, frictionStatic: 1.2, restitution: 0 }); add(b); }
   shape = 'square';
   return {
-    intro: 'Tap the sky to drop blocks. Build a tower up to the star! Pinch a block with two fingers to make it bigger or smaller.', need: 2, icons: '🧱⬆️⭐  👆',
+    intro: 'Tap the sky to drop blocks. Build a tower up to the star! Pinch a block with two fingers to make it bigger or smaller. Draw a circle around blocks to make them a family.', need: 2, icons: '🧱⬆️⭐  👆',
     hint: { kind: 'tap', from: () => ({ x: W * 0.55, y: goalY + 40 }) },
     tools: [pick('square', 'Block'), pick('plank', 'Plank'), pick('tri', 'Roof'), pick('ball', 'Ball'),
       { e: '🫨', t: 'Shake', on: () => scene.shake() },
       { e: '🧹', t: 'Clear', on: () => { blocks().forEach((b) => Composite.remove(engine.world, b)); done = false; boop(); } }],
+    lasso: true,
     shake() { shake = 100; gx = gb.position.x; say('Earthquake! Wide towers stay standing!'); blip(80, 1.2, 'sawtooth', 0.08); api.bump('shake'); critterReact('wow'); },
     tap(x, y, hit) { if (!hit) spawn(x, y); },
     update() {
@@ -608,7 +623,7 @@ function makeSeesaw(api) {
   const plank = Bodies.rectangle(px, py - pt / 2, L, pt, { chamfer: { radius: pt * 0.4 }, friction: 1, frictionStatic: 2, plugin: { fill: '#c98b52' }, collisionFilter: { group: -9, category: 1, mask: 0xffff } });
   Body.setMass(plank, 3); Body.setInertia(plank, plank.inertia * 1.2);
   pivot.collisionFilter = { group: -9, category: 2, mask: 0xffff };
-  const tie = Constraint.create({ pointA: { x: px, y: py - pt / 2 }, bodyB: plank, pointB: { x: 0, y: 0 }, length: 0, stiffness: 1, plugin: { kind: 'pivot' } });
+  const tie = mkC({ pointA: { x: px, y: py - pt / 2 }, bodyB: plank, pointB: { x: 0, y: 0 }, length: 0, stiffness: 1, plugin: { kind: 'pivot' } });
   add(pivot, plank, tie);
   const cloudY = Math.max(90, H * 0.24), cw = Math.min(W * 0.3, 280 * S + 40);
   const clouds = [W * 0.04 + cw / 2, W * 0.96 - cw / 2].map((x) => Bodies.rectangle(x, cloudY, cw, 22 * S + 6, { isStatic: true, friction: 1, plugin: { draw: (b) => { g.fillStyle = '#fff'; const x0 = b.position.x, y0 = b.position.y; for (const [dx, dy, r] of [[-0.32, 0, 0.2], [-0.08, -0.12, 0.26], [0.2, -0.05, 0.22], [0.38, 0.04, 0.14]]) { g.beginPath(); g.arc(x0 + dx * cw, y0 + dy * cw, r * cw * 0.7, 0, 7); g.fill(); } roundRect(x0 - cw / 2, y0 - 6, cw, 24 * S + 8, 14); g.fill(); } } }));
@@ -701,8 +716,8 @@ function makeCreate(api) {
   function groupOf(a, b) { const gg = (a.collisionFilter.group < 0 && a.collisionFilter.group) || (b.collisionFilter.group < 0 && b.collisionFilter.group) || -(100 + ++gid); a.collisionFilter.group = gg; b.collisionFilter.group = gg; }
   function connect(kind, a, b, pa, pb) {
     let c;
-    if (kind === 'join') { groupOf(a, b); c = Constraint.create({ bodyA: a, bodyB: b, pointA: { x: pa.x - a.position.x, y: pa.y - a.position.y }, pointB: { x: pa.x - b.position.x, y: pa.y - b.position.y }, length: 0, stiffness: 0.9, damping: 0.1, plugin: { kind: 'join' } }); }
-    else { const L = Math.hypot(pb.x - pa.x, pb.y - pa.y); c = Constraint.create({ bodyA: a, bodyB: b, pointA: { x: pa.x - a.position.x, y: pa.y - a.position.y }, pointB: { x: pb.x - b.position.x, y: pb.y - b.position.y }, length: Math.max(20, L * 0.85), stiffness: 0.012, damping: 0.03, plugin: { kind: 'spring' } }); }
+    if (kind === 'join') { groupOf(a, b); c = mkC({ bodyA: a, bodyB: b, pointA: { x: pa.x - a.position.x, y: pa.y - a.position.y }, pointB: { x: pa.x - b.position.x, y: pa.y - b.position.y }, length: 0, stiffness: 0.9, damping: 0.1, plugin: { kind: 'join' } }); }
+    else { const L = Math.hypot(pb.x - pa.x, pb.y - pa.y); c = mkC({ bodyA: a, bodyB: b, pointA: { x: pa.x - a.position.x, y: pa.y - a.position.y }, pointB: { x: pb.x - b.position.x, y: pb.y - b.position.y }, length: Math.max(20, L * 0.85), stiffness: 0.012, damping: 0.03, plugin: { kind: 'spring' } }); }
     add(c); blip(kind === 'join' ? 300 : 700, 0.2, 'triangle', 0.12, kind === 'join' ? 0.8 : 2);
     if (!made) { made = true; setTimeout(() => openQuiz(scene.station, { q: 'You made a machine!', yes: 'You connected things together. You are an inventor!' }), 900); }
   }
@@ -738,9 +753,9 @@ function makeCreate(api) {
   const w1 = spawn('wheel', cx - u * 0.8, cy + u * 0.25), w2 = spawn('wheel', cx + u * 0.8, cy + u * 0.25);
   add(body);
   const gg = -(100 + ++gid); [body, w1, w2].forEach((b) => (b.collisionFilter.group = gg));
-  for (const w of [w1, w2]) add(Constraint.create({ bodyA: w, bodyB: body, pointA: { x: 0, y: 0 }, pointB: { x: w.position.x - body.position.x, y: w.position.y - body.position.y }, length: 0, stiffness: 0.9, damping: 0.1, plugin: { kind: 'join' } }));
+  for (const w of [w1, w2]) add(mkC({ bodyA: w, bodyB: body, pointA: { x: 0, y: 0 }, pointB: { x: w.position.x - body.position.x, y: w.position.y - body.position.y }, length: 0, stiffness: 0.9, damping: 0.1, plugin: { kind: 'join' } }));
   const bl = spawn('balloon', W * 0.7, GT - u * 4), bx = box(W * 0.7, GT - u * 0.6, u * 0.9, u * 0.9); add(bx);
-  add(Constraint.create({ bodyA: bl, bodyB: bx, pointA: { x: 0, y: bl.circleRadius * 1.1 }, pointB: { x: 0, y: -u * 0.4 }, length: u * 1.6, stiffness: 0.05, damping: 0.05, plugin: { kind: 'rope' } }));
+  add(mkC({ bodyA: bl, bodyB: bx, pointA: { x: 0, y: bl.circleRadius * 1.1 }, pointB: { x: 0, y: -u * 0.4 }, length: u * 1.6, stiffness: 0.05, damping: 0.05, plugin: { kind: 'rope' } }));
   const ramp = Bodies.rectangle(W * 0.62, GT - u * 0.5, u * 4, u * 0.35, { isStatic: true, angle: -0.2, friction: 0.8, plugin: { fill: '#c98b52' } }); add(ramp); addCritters(2, (i) => ({ x: W * (i ? 0.9 : 0.1), y: GT - 30 }));
   const TOOLS = {
     move: 'Drag things around! Pick a shape and tap to make it.',
@@ -751,7 +766,8 @@ function makeCreate(api) {
   };
   const T = (k, e, t) => ({ e, t, group: 't', sel: k === 'move', on: () => { tool = k; if (sel) { sel.plugin.selected = false; sel = null; } grabbable(k === 'move' || ['ball', 'box', 'tri', 'plank', 'wheel', 'balloon'].includes(k)); say(TOOLS[k]); } });
   return {
-    intro: 'Make anything! Pick a shape and tap. Pinch to make it big or small. Tap the lightning, then a wheel, to make the car go!', need: 99, icons: '🛠️ ✨',
+    lasso: true,
+    intro: 'Make anything! Pick a shape and tap. Draw a circle around things to make them a family. Pinch to make it big or small. Tap the lightning, then a wheel, to make the car go!', need: 99, icons: '🛠️ ✨',
     hint: { kind: 'tap', from: () => ({ x: W * 0.5, y: H * 0.35 }) },
     tools: [T('move', '✋', 'Move'), T('ball', '⚪', 'Ball'), T('box', '🟦', 'Box'), T('tri', '🔺', 'Triangle'), T('plank', '➖', 'Plank'), T('wheel', '🛞', 'Wheel'), T('balloon', '🎈', 'Balloon'),
       T('join', '🔩', 'Join'), T('spring', '〰️', 'Spring'), T('pin', '📌', 'Pin'), T('motor', '⚡', 'Motor'), T('erase', '💨', 'Erase'),
@@ -761,7 +777,7 @@ function makeCreate(api) {
       if (['ball', 'box', 'tri', 'plank', 'wheel', 'balloon'].includes(tool)) { if (!hit || hit.isStatic) spawn(tool, x, Math.min(y, GT - u)); return; }
       if (!hit || hit.label === 'ground' || hit.label === 'wall') { if (sel) { sel.plugin.selected = false; sel = null; } return; }
       if (tool === 'erase') { if (hit.label !== 'ground') { for (const c of Composite.allConstraints(engine.world)) if (c.bodyA === hit || c.bodyB === hit) Composite.remove(engine.world, c); Composite.remove(engine.world, hit); blip(900, 0.2, 'sine', 0.1, 0.3); } return; }
-      if (tool === 'pin') { if (hit.isStatic) return; add(Constraint.create({ pointA: { x, y }, bodyB: hit, pointB: { x: x - hit.position.x, y: y - hit.position.y }, length: 0, stiffness: 0.9, plugin: { kind: 'pin' } })); blip(250, 0.15, 'square', 0.08); if (!made) { made = true; setTimeout(() => openQuiz(scene.station, { q: 'You made a machine!', yes: 'You pinned it so it can spin. You are an inventor!' }), 1200); } return; }
+      if (tool === 'pin') { if (hit.isStatic) return; add(mkC({ pointA: { x, y }, bodyB: hit, pointB: { x: x - hit.position.x, y: y - hit.position.y }, length: 0, stiffness: 0.9, plugin: { kind: 'pin' } })); blip(250, 0.15, 'square', 0.08); if (!made) { made = true; setTimeout(() => openQuiz(scene.station, { q: 'You made a machine!', yes: 'You pinned it so it can spin. You are an inventor!' }), 1200); } return; }
       if (tool === 'motor') { if (hit.isStatic) return; hit.plugin.motor = hit.plugin.motor ? 0 : (hit.position.x < W / 2 ? 0.18 : -0.18); blip(hit.plugin.motor ? 200 : 120, 0.3, 'sawtooth', 0.06, 2); say(hit.plugin.motor ? 'Vroom! It spins!' : 'Motor off.'); return; }
       if (tool === 'join' || tool === 'spring') {
         if (!sel) { sel = hit; sel.plugin.selected = true; sel.plugin.tapAt = { x, y }; blip(600, 0.08, 'triangle', 0.1); return; }
@@ -772,12 +788,20 @@ function makeCreate(api) {
     },
     update() {
       for (const b of Composite.allBodies(engine.world)) {
+        if (!b.isStatic && b.label !== 'critter') { // areas: each zone has its own rules
+          const z = b.position.x < W / 3 ? 'ice' : b.position.x > (W * 2) / 3 ? 'moon' : 'grass';
+          if (b.plugin.zone !== z) { const first = !b.plugin.zone; b.plugin.zone = z;
+            b.friction = z === 'ice' ? 0.002 : 0.7; b.frictionAir = z === 'moon' ? 0.02 : 0.01;
+            if (!first) { ripples.push({ x: b.position.x, y: b.position.y, t: 0 }); fx.push({ e: z === 'ice' ? '❄️' : z === 'moon' ? '🌙' : '🌱', x: b.position.x, y: b.position.y - 26, vy: -1, life: 40 }); blip(z === 'ice' ? 1200 : z === 'moon' ? 300 : 600, 0.18, 'sine', 0.08, z === 'moon' ? 2 : 0.7); } }
+          if (z === 'moon' && !b.plugin.balloon) Body.applyForce(b, b.position, { x: 0, y: -b.mass * engine.gravity.y * engine.gravity.scale * 0.8 });
+        }
         if (b.plugin.balloon) Body.applyForce(b, b.position, { x: 0, y: -b.mass * engine.gravity.y * engine.gravity.scale * 2.6 });
         if (b.plugin.motor) Body.setAngularVelocity(b, b.plugin.motor);
       }
     },
     lost(b) { for (const c of Composite.allConstraints(engine.world)) if (c.bodyA === b || c.bodyB === b) Composite.remove(engine.world, c); Composite.remove(engine.world, b); },
-    bg() { drawSky(moon ? '#20244f' : '#d6f1ff', moon ? '#4a4f8a' : '#f6fcff'); },
+    bg() { drawSky(moon ? '#20244f' : '#d6f1ff', moon ? '#4a4f8a' : '#f6fcff'); g.fillStyle = '#bfefff66'; g.fillRect(0, 0, W / 3, H); g.fillStyle = '#2a2f6acc'; g.fillRect((W * 2) / 3, 0, W / 3, H); g.fillStyle = '#fff'; for (let i = 0; i < 18; i++) { g.globalAlpha = 0.4 + 0.6 * Math.abs(Math.sin(frameN * 0.03 + i)); g.beginPath(); g.arc((W * 2) / 3 + ((i * 97) % (W / 3)), (i * 53) % (H * 0.7), 1.8, 0, 7); g.fill(); } g.globalAlpha = 1; },
+    under() { g.fillStyle = '#d8f6ff'; g.fillRect(0, GT, W / 3, H - GT + 400); g.fillStyle = '#ffffffaa'; for (let x = 10; x < W / 3; x += 40) g.fillRect(x, GT + 8, 22, 4); g.fillStyle = '#c9c9d9'; g.fillRect((W * 2) / 3, GT, W / 3, H - GT + 400); g.fillStyle = '#a9a9bd'; for (let i = 0; i < 6; i++) { g.beginPath(); g.arc((W * 2) / 3 + 20 + i * (W / 18), GT + 18, 7, 0, 7); g.fill(); } emojiAt('❄️', W / 6, GT - 0 + (H - GT) / 2, 22 * S + 10); emojiAt('🌙', (W * 5) / 6, GT + (H - GT) / 2, 22 * S + 10); },
     over() { for (const b of Composite.allBodies(engine.world)) if (b.plugin.balloon && b.position.y < -50) { Composite.remove(engine.world, b); } },
     quiz: null,
   };
@@ -886,6 +910,58 @@ function shakeWorld(dir = 1) {
   for (let i = 0; i < 6; i++) fx.push({ e: '🍃', x: rand(0, W), y: rand(H * 0.2, H * 0.7), vy: rand(-0.5, 0.5), life: 60 });
 }
 
+
+/* ---------- grouping: lasso makes a family (moves as one); a long pull splits one off; touching is not family ---------- */
+function inPoly(pt, poly) { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const a = poly[i], b = poly[j]; if ((a.y > pt.y) !== (b.y > pt.y) && pt.x < ((b.x - a.x) * (pt.y - a.y)) / (b.y - a.y) + a.x) c = !c; } return c; }
+function weld(A, B, id) {
+  const rB = bodyRadius(B) * 0.6, mk = (pa, pb) => { const wa = { x: A.position.x + pa.x, y: A.position.y + pa.y }, wb = { x: B.position.x + pb.x, y: B.position.y + pb.y };
+    add(mkC({ bodyA: A, bodyB: B, pointA: pa, pointB: pb, length: Math.hypot(wa.x - wb.x, wa.y - wb.y), stiffness: 0.9, damping: 0.1, plugin: { kind: 'family', fam: id } })); };
+  mk({ x: 0, y: 0 }, { x: 0, y: 0 }); mk({ x: rB, y: 0 }, { x: 0, y: 0 }); mk({ x: 0, y: 0 }, { x: rB, y: 0 });
+}
+function makeFamily(members) {
+  const id = ++famId, grp = -(500 + id);
+  for (const b of members) { b.plugin.fam = id; b.collisionFilter.group = grp; }
+  for (let i = 1; i < members.length; i++) weld(members[0], members[i], id);
+}
+function closeLasso(L) {
+  if (L.length < 6) return;
+  const len = L.reduce((s2, q, i) => s2 + (i ? Math.hypot(q.x - L[i - 1].x, q.y - L[i - 1].y) : 0), 0);
+  const gap = Math.hypot(L[0].x - L[L.length - 1].x, L[0].y - L[L.length - 1].y);
+  if (len < 160 || gap > Math.max(120, len * 0.35)) return;
+  const inside = Composite.allBodies(engine.world).filter((b) => !b.isStatic && b.label !== 'critter' && !b.plugin.hidden && inPoly(b.position, L));
+  if (inside.length < 2) { boop(); return; }
+  // re-family: leave old families first
+  for (const b of inside) unfamily(b, true);
+  makeFamily(inside); chime(); critterReact('cheer');
+  for (const b of inside) { b.plugin.wow = 30; fx.push({ e: '💞', x: b.position.x, y: b.position.y - 20, vy: -1, life: 50 }); }
+  api.bump && api.bump('family');
+}
+function unfamily(b, quiet) {
+  const id = b.plugin.fam; if (!id) return;
+  for (const c of Composite.allConstraints(engine.world)) if (c.plugin && c.plugin.fam === id) Composite.remove(engine.world, c);
+  const rest = Composite.allBodies(engine.world).filter((o) => o !== b && o.plugin.fam === id);
+  b.plugin.fam = 0; b.collisionFilter.group = 0;
+  for (const o of rest) { o.plugin.fam = 0; o.collisionFilter.group = 0; }
+  if (rest.length >= 2) makeFamily(rest); // the others keep their pose together
+  if (!quiet) { blip(900, 0.15, 'triangle', 0.1, 0.5); fx.push({ e: '✂️', x: b.position.x, y: b.position.y - 30, vy: -1, life: 45 }); }
+}
+let pullT = 0;
+function familyStep() {
+  const b = mc && mc.body; if (!b || !b.plugin.fam) { pullT = 0; return; }
+  let strain = 0; for (const c of Composite.allConstraints(engine.world)) if (c.plugin && c.plugin.fam === b.plugin.fam && (c.bodyA === b || c.bodyB === b)) { const a = Constraint.pointAWorld(c), q = Constraint.pointBWorld(c); strain = Math.max(strain, Math.abs(Math.hypot(a.x - q.x, a.y - q.y) - c.length)); }
+  const m = mouse.position, far = Math.hypot(m.x - b.position.x, m.y - b.position.y);
+  if (far > 70 * S + 40 || strain > 30 * S + 10) { if (++pullT > 30) { unfamily(b); pullT = 0; } } else pullT = Math.max(0, pullT - 2);
+}
+function drawFamilies() {
+  const fams = new Map(); for (const b of Composite.allBodies(engine.world)) if (b.plugin.fam) { if (!fams.has(b.plugin.fam)) fams.set(b.plugin.fam, []); fams.get(b.plugin.fam).push(b); }
+  for (const [, ms] of fams) {
+    g.strokeStyle = '#ff8fab99'; g.lineWidth = 5; g.setLineDash([3, 10]); g.lineCap = 'round';
+    for (let i = 1; i < ms.length; i++) { g.beginPath(); g.moveTo(ms[0].position.x, ms[0].position.y); g.lineTo(ms[i].position.x, ms[i].position.y); g.stroke(); }
+    g.setLineDash([]); for (const b of ms) emojiAt('💗', b.position.x, b.position.y, 14 * S + 8);
+  }
+  if (mc && mc.body && mc.body.plugin.fam && pullT > 4) { const b = mc.body; g.strokeStyle = '#ff4f6d'; g.lineWidth = 4; g.beginPath(); g.arc(b.position.x, b.position.y, bodyRadius(b) + 14, -Math.PI / 2, -Math.PI / 2 + (pullT / 30) * Math.PI * 2); g.stroke(); }
+}
+
 const STATIONS = [
   { id: 'push', name: 'Push & Pull', icon: '🫸', bg: '#ffe1e1', sh: '#f4b6b6', sticker: '🚀', make: makePush },
   { id: 'gravity', name: 'Drop It!', icon: '🪶', bg: '#e1f0ff', sh: '#b4d3f2', sticker: '🍎', make: makeGravity },
@@ -902,16 +978,17 @@ const isl = document.querySelector('.island'), hubEl = $('hub');
 const view = { s: 1, x: 0, y: 0 }; let hp = new Map(), hpinch = null, hpan = null, moved = false, entering = false;
 function applyView(anim) { isl.style.transition = anim ? 'transform .55s cubic-bezier(.3,1.2,.4,1)' : 'none'; isl.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.s})`; }
 function clampView() { view.s = Math.max(1, Math.min(3, view.s)); const r = isl.getBoundingClientRect(), lim = (view.s - 1) * 0.5; const mx = r.width / view.s * lim + 40, my = r.height / view.s * lim + 120; view.x = Math.max(-mx, Math.min(mx, view.x)); view.y = Math.max(-my, Math.min(my, view.y)); }
+let savedView = null, pinchRest = null;
 function zoomInto(el, then) {
-  entering = true; const r = el.getBoundingClientRect(), ir = isl.getBoundingClientRect();
+  entering = true; savedView = pinchRest ? { ...pinchRest } : { ...view }; pinchRest = null; const r = el.getBoundingClientRect(), ir = isl.getBoundingClientRect();
   const cx = r.left + r.width / 2, cy = r.top + r.height / 2, k = 3.2 / view.s;
   const ox = ir.left + ir.width / 2, oy = ir.top + ir.height / 2; // transform origin is centre
   view.x = view.x + (innerWidth / 2 - cx) * 1 - (cx - ox) * (k - 1); view.y = view.y + (innerHeight / 2 - cy) - (cy - oy) * (k - 1); view.s *= k;
   applyView(true); blip(500, 0.4, 'sine', 0.08, 2);
-  setTimeout(() => { then(); view.s = 1; view.x = 0; view.y = 0; applyView(false); entering = false; }, 520);
+  setTimeout(() => { then(); entering = false; }, 520);
 }
 hubEl.addEventListener('pointerdown', (e) => { hp.set(e.pointerId, { x: e.clientX, y: e.clientY }); moved = false;
-  if (hp.size === 2) { const [a, b] = [...hp.values()]; hpinch = { d: Math.hypot(a.x - b.x, a.y - b.y), s: view.s, x: view.x, y: view.y, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 }; hpan = null; }
+  if (hp.size === 2) { pinchRest = { ...view }; const [a, b] = [...hp.values()]; hpinch = { d: Math.hypot(a.x - b.x, a.y - b.y), s: view.s, x: view.x, y: view.y, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 }; hpan = null; }
   else if (hp.size === 1) hpan = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y };
 });
 hubEl.addEventListener('pointermove', (e) => { if (!hp.has(e.pointerId)) return; hp.set(e.pointerId, { x: e.clientX, y: e.clientY });
