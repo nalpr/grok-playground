@@ -581,7 +581,7 @@ function makeBuild(api) {
 function makeSeesaw(api) {
   ground('#8fdc7a'); walls();
   const px = W / 2, ph = 64 * S + 20, L = Math.min(W * 0.86, 820 * S + 60), pt = 22 * S + 6, py = GT - ph;
-  const pivot = Bodies.polygon(px, GT - ph / 2 + 4, 3, ph * 0.66, { isStatic: true, angle: -Math.PI / 2, plugin: { fill: '#ffb86b' } });
+  const pivot = Bodies.polygon(px, GT - ph / 2 + 4, 3, ph * 0.66, { isStatic: true, angle: Math.PI / 2, plugin: { fill: '#ffb86b' } });
   const plank = Bodies.rectangle(px, py - pt / 2, L, pt, { chamfer: { radius: pt * 0.4 }, friction: 1, frictionStatic: 2, plugin: { fill: '#c98b52' }, collisionFilter: { group: -9, category: 1, mask: 0xffff } });
   Body.setMass(plank, 3); Body.setInertia(plank, plank.inertia * 1.2);
   pivot.collisionFilter = { group: -9, category: 2, mask: 0xffff };
@@ -600,7 +600,7 @@ function makeSeesaw(api) {
   const onPlank = () => animals.filter((a) => a !== mc.body && Math.abs(a.position.x - plank.position.x) < L / 2 + 10 && a.position.y < plank.position.y && a.position.y > plank.position.y - 200 * S - 60 && a.bounds.max.y < GT - 2);
   return {
     intro: 'Drag the animals onto the seesaw. Can you make it balance?', need: 2, icons: '🐘 ⚖️ 🐭',
-    hint: { kind: 'drag', from: () => animals[0].position, to: () => ({ x: px - L * 0.12, y: py - 60 * S }) },
+    hint: { kind: 'drag', from: () => animals[0].position, to: () => ({ x: px - L * 0.12, y: py - 30 }) },
     tools: [{ e: '🔄', t: 'Again', on: () => startStation('seesaw') }], pinch: false,
     update() {
       tick++;
