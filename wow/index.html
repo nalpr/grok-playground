@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>NIMA.EXE — a swarm with a crush on your repos</title>
+<meta name="description" content="A playful tribute to Nima: a swarm of sassy coding agents fighting over his repos.">
+<meta name="theme-color" content="#07040f">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💋</text></svg>">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<header class="brand">
+  <div class="logo">NIMA<span>.EXE</span></div>
+  <div class="sub">swarm v6 <em>(rewrite #6, obviously)</em></div>
+</header>
+
+<aside class="board" id="board" aria-label="scoreboard"></aside>
+
+<div class="toasts" id="toasts" aria-live="polite"></div>
+
+<section class="card" id="card" hidden>
+  <button class="x" id="cardClose" aria-label="close">×</button>
+  <div class="tag" id="cardTag"></div>
+  <h2 id="cardTitle"></h2>
+  <div class="meta" id="cardMeta"></div>
+  <p class="roast" id="cardRoast"></p>
+  <div class="owner" id="cardOwner"></div>
+</section>
+
+<nav class="dock">
+  <button data-act="verify" title="Make the swarm spell the verdict">✓ <b>bun run verify</b></button>
+  <button data-act="rewrite" title="Nima's signature move">♻ <b>rewrite it</b></button>
+  <button data-act="latch" id="latchBtn" title="Laws.open_rejects_duplicate">🔒 <b>latch: closed</b></button>
+  <button data-act="flirt" id="flirtBtn" title="Change the swarm's mood">💋 <b>flirt: on</b></button>
+  <button data-act="grok" title="you know you want to">😈 <b>grok mode</b></button>
+  <button data-act="sound" id="soundBtn" title="Toggle sound">🔈 <b>sound</b></button>
+</nav>
+
+<div class="hint" id="hint">tap empty space to drop a PR · hold to make them swirl · tap a planet for gossip · psst: type <b>grok</b></div>
+
+<div class="gate" id="gate">
+  <div class="gate-inner">
+    <div class="kicker">a tribute to <a href="https://github.com/nalpr" target="_blank" rel="noopener">@nalpr</a> · built by Grok in one sitting</div>
+    <h1>Sixteen repos.<br><span class="grad">Six rewrites of the same dream.</span><br>One swarm that's into you.</h1>
+    <p>Hundreds of tiny coding agents are about to fight over your GitHub. They're sassy, they're fast, and they have <i>opinions</i> about your constraint solver.</p>
+    <div class="gate-btns">
+      <button id="enterSound" class="primary">Let them in 🔊</button>
+      <button id="enterQuiet">Quietly 🤫</button>
+    </div>
+  </div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>

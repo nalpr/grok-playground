@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Misbehaving Geometry · final-beast toys</title>
+    
+    
+    
+  <link rel="stylesheet" crossorigin href="./index-38dyemef.css"><script type="module" crossorigin src="./index-qn1mjxc3.js"></script></head>
+  <body>
+    <div id="landing" class="landing" hidden>
+      <header class="top">
+        <span class="badge">final-beast · toy box</span>
+        <span>3 toys · 1 constraint solver · 0 manners</span>
+      </header>
+      <h1>Misbehaving<br /><em>Geometry.</em></h1>
+      <p class="lede">
+        Three cheeky little toys where the joke is the solver. Everything is <b>attach</b>ed,
+        <b>align</b>ed or <b>distribute</b>d, so when you touch one thing, everything else has
+        feelings about it.
+      </p>
+      <nav class="cards">
+        <a class="card c1" href="./?toy=blushy">
+          <div class="art blob"><i></i><i></i></div>
+          <span class="num">01</span>
+          <h2>Blushy</h2>
+          <p>A shy blob with four attached noodle limbs. It flees your cursor. Grab its hand and it has to come along.</p>
+          <span class="go">hold hands →</span>
+        </a>
+        <a class="card c2" href="./?toy=disco">
+          <div class="art disco"><i></i><i></i><i></i><i></i><i></i></div>
+          <span class="num">02</span>
+          <h2>Personal Space Disco</h2>
+          <p>Seven dancers, one equal-spacing rule. Shove anybody and the whole floor politely re-spaces itself.</p>
+          <span class="go">shove gently →</span>
+        </a>
+        <a class="card c3" href="./?toy=dont">
+          <div class="art button"><i></i></div>
+          <span class="num">03</span>
+          <h2>DON'T.</h2>
+          <p>A big red button on a solver-attached swing arm. It ducks. It dodges. It gets tired. Then it's yours.</p>
+          <span class="go">definitely don't →</span>
+        </a>
+      </nav>
+      <footer class="foot">
+        <span>Drag the dots · wheel zooms · drag empty space to pan · Esc lets go</span>
+        <span>Built on github.com/nalpr/final-beast · PixiJS 8 · Bun</span>
+      </footer>
+    </div>
+    <div id="world" hidden></div>
+    <div id="hud" class="hud" hidden>
+      <a class="back" href="./">← toy box</a>
+      <div class="quip" id="quip"></div>
+      <div class="score" id="score"></div>
+      <div class="hint" id="hint"></div>
+    </div>
+    <div id="intro" class="intro" hidden>
+      <div class="sheet">
+        <h2 id="intro-title"></h2>
+        <p id="intro-copy"></p>
+        <button class="enter" id="enter" type="button">Let's misbehave</button>
+      </div>
+    </div>
+  </body>
+</html>

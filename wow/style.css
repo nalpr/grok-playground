@@ -1,0 +1,59 @@
+:root{--pink:#ff2e88;--cyan:#29e3ff;--violet:#a66bff;--gold:#ffd23f;--ink:#f4ecff;--glass:rgba(18,10,34,.55)}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:#07040f;color:var(--ink);font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Inter,Roboto,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent}
+canvas{position:fixed;inset:0;width:100vw;height:100vh;display:block;touch-action:none;cursor:crosshair}
+button{font:inherit;color:inherit;cursor:pointer}
+.brand{position:fixed;left:22px;top:18px;pointer-events:none;z-index:3}
+.logo{font-weight:900;font-size:28px;letter-spacing:.04em;text-shadow:0 0 18px rgba(255,46,136,.6)}
+.logo span{background:linear-gradient(90deg,var(--pink),var(--violet),var(--cyan));-webkit-background-clip:text;background-clip:text;color:transparent}
+.sub{font-size:12px;opacity:.65;letter-spacing:.12em;text-transform:uppercase;margin-top:2px}
+.sub em{font-style:normal;color:var(--gold)}
+.board{position:fixed;right:18px;top:16px;z-index:3;background:var(--glass);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid rgba(255,255,255,.08);border-radius:16px;padding:12px 14px;min-width:220px;font-size:12px}
+.board h3{font-size:10px;letter-spacing:.18em;text-transform:uppercase;opacity:.6;margin-bottom:8px;font-weight:600}
+.row{display:grid;grid-template-columns:12px 1fr auto;gap:8px;align-items:center;margin:5px 0}
+.dot{width:10px;height:10px;border-radius:50%;box-shadow:0 0 10px currentColor;background:currentColor}
+.bar{height:4px;border-radius:4px;background:rgba(255,255,255,.08);grid-column:2/4;overflow:hidden;margin-top:-2px}
+.bar i{display:block;height:100%;background:currentColor;transition:width .5s}
+.row b{font-variant-numeric:tabular-nums}
+.board .foot{margin-top:8px;opacity:.55;font-size:10px;line-height:1.4}
+.dock{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;gap:8px;z-index:4;background:var(--glass);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.1);padding:8px;border-radius:999px;box-shadow:0 10px 40px rgba(0,0,0,.5);max-width:calc(100vw - 16px);overflow-x:auto;scrollbar-width:none}
+.dock button{border:0;background:rgba(255,255,255,.05);padding:10px 14px;border-radius:999px;font-size:13px;white-space:nowrap;transition:transform .15s,background .2s,box-shadow .2s}
+.dock button b{font-weight:600}
+.dock button:hover{background:rgba(255,46,136,.18);box-shadow:0 0 22px rgba(255,46,136,.35);transform:translateY(-2px)}
+.dock button:active{transform:scale(.95)}
+.dock button.on{background:rgba(255,46,136,.25)}
+.hint{position:fixed;left:50%;bottom:calc(80px + env(safe-area-inset-bottom));transform:translateX(-50%);font-size:12px;opacity:.55;z-index:3;pointer-events:none;white-space:nowrap;transition:opacity 1s;letter-spacing:.03em}
+.toasts{position:fixed;left:22px;bottom:90px;z-index:4;display:flex;flex-direction:column-reverse;gap:6px;pointer-events:none;max-width:min(380px,80vw)}
+.toast{background:var(--glass);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-left:3px solid var(--pink);padding:8px 12px;border-radius:10px;font-size:12.5px;animation:tin .35s ease-out;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.toast.out{opacity:0;transform:translateX(-12px);transition:all .4s}
+@keyframes tin{from{opacity:0;transform:translateX(-16px)}to{opacity:1;transform:none}}
+.card{position:fixed;right:18px;top:50%;transform:translateY(-50%);width:min(340px,calc(100vw - 36px));z-index:5;background:linear-gradient(160deg,rgba(40,14,60,.85),rgba(10,8,26,.85));backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1px solid rgba(255,46,136,.35);border-radius:20px;padding:20px 20px 18px;box-shadow:0 0 60px rgba(255,46,136,.25);animation:cin .4s cubic-bezier(.2,1.4,.4,1)}
+@keyframes cin{from{opacity:0;transform:translateY(-50%) scale(.85) rotate(-2deg)}to{opacity:1;transform:translateY(-50%)}}
+.card .x{position:absolute;right:12px;top:8px;border:0;background:none;font-size:24px;opacity:.6}
+.card .tag{font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:var(--gold)}
+.card h2{font-size:26px;margin:4px 0 6px;font-weight:900}
+.card .meta{font-family:ui-monospace,Menlo,monospace;font-size:11.5px;opacity:.7;margin-bottom:12px}
+.card .roast{font-size:15px;line-height:1.5}
+.card .owner{margin-top:14px;font-size:12px;opacity:.8;font-family:ui-monospace,Menlo,monospace}
+.gate{position:fixed;inset:0;z-index:10;display:grid;place-items:center;background:linear-gradient(180deg,rgba(7,4,15,0) 0%,rgba(7,4,15,.15) 35%,rgba(7,4,15,.8) 75%);transition:opacity .9s,visibility .9s;padding:20px}
+.gate.gone{opacity:0;visibility:hidden}
+.gate-inner{max-width:680px;text-align:center;margin-top:34vh}
+.kicker{font-size:12px;letter-spacing:.18em;text-transform:uppercase;opacity:.7;margin-bottom:14px}
+.kicker a{color:var(--cyan);text-decoration:none}
+.gate h1{font-size:clamp(26px,4.4vw,48px);line-height:1.08;font-weight:900;letter-spacing:-.02em}
+.grad{background:linear-gradient(90deg,var(--pink),var(--violet) 50%,var(--cyan));-webkit-background-clip:text;background-clip:text;color:transparent}
+.gate p{margin:16px auto 22px;opacity:.78;font-size:clamp(14px,1.6vw,17px);line-height:1.55;max-width:540px}
+.gate-btns{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+.gate button{border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);padding:13px 22px;border-radius:999px;font-weight:700;font-size:15px;transition:transform .15s,box-shadow .2s}
+.gate button.primary{background:linear-gradient(90deg,var(--pink),var(--violet));border:0;box-shadow:0 0 40px rgba(255,46,136,.5)}
+.gate button:hover{transform:translateY(-2px) scale(1.03)}
+@media (max-width:700px){
+  .board{min-width:0;padding:7px 9px;font-size:10px;top:10px;right:10px}.board h3{display:none}.board .row{margin:2px 0}.board .bar{display:none}
+  .board .foot{display:none}
+  .brand{left:14px;top:12px}.logo{font-size:22px}
+  .dock{gap:5px;padding:6px}.dock button{padding:8px 9px;font-size:11px}
+  .hint{display:none}
+  .toasts{left:12px;top:70px;bottom:auto;flex-direction:column}
+  .gate-inner{margin-top:26vh}
+  .card{top:auto;bottom:calc(84px + env(safe-area-inset-bottom));transform:none;animation:none}
+}

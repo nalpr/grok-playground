@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Final Beast</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23121819'/%3E%3Ccircle cx='8' cy='8' r='4' fill='none' stroke='%2392dbc6' stroke-width='1.5'/%3E%3C/svg%3E"
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;1,9..144,500&family=IBM+Plex+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    
+    
+    <script>
+      const params = new URLSearchParams(location.search);
+      if (params.get("scene") || params.get("proof"))
+        document.documentElement.dataset.mode = "stage";
+    </script>
+    
+  <link rel="stylesheet" crossorigin href="./index-23pp5tfv.css"><script type="module" crossorigin src="./index-a8e42anx.js"></script></head>
+  <body>
+    <div id="landing" class="landing">
+      <div class="landing-top">
+        <span>Final Beast</span>
+        <span>A spatial instrument</span>
+      </div>
+      <div>
+        <h1>Three rooms<br />in one <em>solver.</em></h1>
+        <p class="lede">
+          A programmable Pixi world whose assemblies stay coherent as you pull them. These
+          constructions use the same public operations: attach, align, distribute, repeat, and join
+          surfaces.
+        </p>
+        <nav class="cards">
+          <a class="card" href="./?scene=court">
+            <div class="figure court" aria-hidden="true"></div>
+            <span class="card-index">01</span>
+            <h2>The Court</h2>
+            <p>
+              A kinetic colonnade, lintel, and canopy. Drag a capital; the order of the bays is
+              conserved.
+            </p>
+          </a>
+          <a class="card" href="./?scene=chorus">
+            <div class="figure chorus" aria-hidden="true"></div>
+            <span class="card-index">02</span>
+            <h2>The Chorus</h2>
+            <p>
+              A radial constellation of repeated petals. Pull one star and the hymn answers
+              together.
+            </p>
+          </a>
+          <a class="card" href="./?scene=keep">
+            <div class="figure keep" aria-hidden="true"></div>
+            <span class="card-index">03</span>
+            <h2>The Keep</h2>
+            <p>
+              Seamed and seamless masonry on a street line. The wing stays joined; the bridge
+              yields.
+            </p>
+          </a>
+        </nav>
+      </div>
+      <div class="landing-foot">
+        <span>Drag handles · Shift+wheel turns · Alt+wheel scales · Wheel zooms · Drag to pan</span>
+        <span>Built on final-beast</span>
+      </div>
+    </div>
+    <div id="world" hidden></div>
+    <div id="hud" class="hud" hidden>
+      <a href="./">Back to the rooms</a>
+      <div class="hint" id="hint"></div>
+    </div>
+    <div id="coach" class="coach" hidden>
+      <p id="coach-copy"></p>
+    </div>
+    <div id="intro" class="intro" hidden>
+      <div class="intro-panel">
+        <p class="intro-kicker">Final Beast</p>
+        <h2 id="intro-title"></h2>
+        <p id="intro-copy"></p>
+        <button class="enter" id="enter" type="button">Enter the room</button>
+      </div>
+    </div>
+  </body>
+</html>
