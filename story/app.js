@@ -244,7 +244,7 @@ function setCurCatAll(){curCat=3}
 let story=null,scene=0,playing=true,timer=null;
 function openStory(st){story=st;scene=0;playing=true;$("#story").hidden=false;$("#dots").innerHTML=st.texts.map(()=>"<i></i>").join("");syncToggles();showScene()}
 function showScene(){
-  const svg=$("#scene");svg.innerHTML=`<g class="sceneT">${sceneSVG(story,scene)}</g>`;
+  const svg=$("#scene");frame(svg);svg.innerHTML=`<g class="sceneT">${sceneSVG(story,scene)}</g>`;
   [...$("#dots").children].forEach((d,i)=>d.classList.toggle("on",i===scene));
   const cp=$("#caption");cp.textContent=story.texts[scene];cp.hidden=!prefs.cap;
   sfx.page();melody(story.p.feel,scene);
@@ -262,6 +262,13 @@ $("#playS").onclick=()=>{if(scene===3){scene=0;playing=true}else playing=!playin
 $("#capBtn").onclick=()=>{prefs.cap=!prefs.cap;savePrefs();syncToggles();$("#caption").hidden=!prefs.cap};
 $("#talkBtn").onclick=()=>{prefs.talk=!prefs.talk;savePrefs();syncToggles();speak(story.texts[scene])};
 $("#againBtn").onclick=()=>{const st=makeStory(story.p,Math.floor(Math.random()*1e9));addToShelf(st);openStory(st)};
+const GROUND={ocean:"#ffe2a8",mountain:"#7ccf6a",city:"#6b6f7a",forest:"#6cc25c",space:"#b8b8c8",factory:"#8a7a9a"};
+function frame(svg){const portrait=innerHeight>innerWidth*1.1;
+  if(portrait){svg.setAttribute("viewBox","140 0 520 450");svg.setAttribute("preserveAspectRatio","xMidYMid meet");
+    const night=story.p.where==="space"||(scene===3&&story.p.feel==="sleepy");const top=story.p.where==="factory"?"#f2dcc8":SKY[night?"night":story.sky][0];
+    const h=innerWidth*450/520,t=(innerHeight-h)/2;$("#story").style.background=`linear-gradient(${top} ${Math.round(t+h*.5)}px, ${GROUND[story.p.where]} ${Math.round(t+h*.5)}px)`;}
+  else{svg.setAttribute("viewBox","0 0 800 450");svg.setAttribute("preserveAspectRatio","xMidYMid slice");$("#story").style.background="#000"}}
+addEventListener("resize",()=>{if(story&&!$("#story").hidden)frame($("#scene"))});
 // swipe
 (()=>{let sx=null;const s=$("#scene");s.addEventListener("pointerdown",e=>{sx=e.clientX});s.addEventListener("pointerup",e=>{if(sx==null)return;const dx=e.clientX-sx;sx=null;if(dx<-50&&scene<3){scene++;showScene()}else if(dx>50&&scene>0){scene--;showScene()}else if(Math.abs(dx)<10){playing=!playing;if(scene<3)showScene()}})})();
 // ---------- shelf ----------
@@ -289,7 +296,6 @@ function wake(){if(woke)return;woke=true;clearInterval(zz);$("#intro").remove();
 $("#intro").addEventListener("pointerdown",()=>{ac();wake()});
 setTimeout(wake,2600);
 // optional shared home button
-fetch("../start/home-button.js",{method:"HEAD"}).then(r=>{if(r.ok){const s=document.createElement("script");s.src="../start/home-button.js";document.body.appendChild(s)}}).catch(()=>{});
 // debug hook for tests
 if(location.hash==="#demo"){Object.assign(picks,{who:"dragon",where:"forest",what:"kite",feel:"happy"});setTimeout(run,300)}
 window.__story={picks,run,makeStory,openStory};
