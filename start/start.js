@@ -12,15 +12,20 @@ let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 214748364
 
 // ---------- islands ----------
 const ISL = [
-  { id: 'kids',   url: '../kids/',   lang: 'machine',  land: '#ffb84d', deep: '#e07a00', note: 0 },
-  { id: 'worlds', url: '../worlds/', lang: 'ocean',    land: '#5fe0d6', deep: '#1a9fb0', note: 2 },
-  { id: 'music',  url: '../music/',  lang: 'music',    land: '#9be36b', deep: '#4fae3a', note: 4 },
-  { id: 'bridge', url: '../bridge/', lang: 'mountain', land: '#b9a6ff', deep: '#6d55d6', note: 5 },
-  { id: 'story',  url: '../story/',  lang: 'story',    land: '#ffe3a8', deep: '#d79b3c', note: 7 },
-  { id: 'polish', url: '../polish/', lang: 'city',     land: '#ff9ec7', deep: '#d4508e', note: 9 },
-  { id: 'atlas',  url: '../atlas/',  lang: 'space',    land: '#3b2a7a', deep: '#1b1145', note: 11 },
-  { id: 'forest', url: null,         lang: 'forest',   land: '#5cc46b', deep: '#2e8a45', note: 12 },
+  { id: 'kids',   url: '../kids/',   lang: 'machine',  land: '#ffb84d', deep: '#e07a00', note: 0, area: 'workshop' },
+  { id: 'bridge', url: '../bridge/', lang: 'mountain', land: '#b9a6ff', deep: '#6d55d6', note: 5, area: 'workshop' },
+  { id: 'polish', url: '../polish/', lang: 'city',     land: '#ff9ec7', deep: '#d4508e', note: 9, area: 'workshop' },
+  { id: 'worlds', url: '../worlds/', lang: 'ocean',    land: '#5fe0d6', deep: '#1a9fb0', note: 2, area: 'sea' },
+  { id: 'atlas',  url: '../atlas/',  lang: 'space',    land: '#3b2a7a', deep: '#1b1145', note: 11, area: 'sea' },
+  { id: 'music',  url: '../music/',  lang: 'music',    land: '#9be36b', deep: '#4fae3a', note: 4, area: 'garden' },
+  { id: 'story',  url: '../story/',  lang: 'story',    land: '#ffe3a8', deep: '#d79b3c', note: 7, area: 'garden' },
+  { id: 'forest', url: null,         lang: 'forest',   land: '#5cc46b', deep: '#2e8a45', note: 12, area: 'garden' },
 ];
+const AREAS = {
+  workshop: { c: '#ffa040', sky: ['#4a2a12', '#140a04'], fx: 'spark', notes: [0, 7, 12] },
+  sea:      { c: '#40c8ff', sky: ['#0f3d78', '#03102a'], fx: 'bubble', notes: [2, 9, 14] },
+  garden:   { c: '#7be08a', sky: ['#1d5530', '#061a0c'], fx: 'petal', notes: [4, 7, 11] },
+};
 const RING = 0.655, IR = 0.235;
 ISL.forEach((s, i) => { s.base = -Math.PI / 2 + i * TAU / ISL.length; s.awake = false; s.pop = 0; s.wig = 0; s.tapT = -9; s.x = 0; s.y = 0; s.sx = 0; s.sy = 0; s.rp = 0; });
 let visited = []; try { visited = JSON.parse(localStorage.getItem('gp-visited') || '[]'); } catch (e) {}
@@ -93,27 +98,47 @@ function showUI() { [$home, $sound, $grown].forEach(b => b.classList.remove('hid
 function startWorld(skip) {
   phase = 'reveal'; phaseT = 0; showUI();
   try { sessionStorage.setItem('gp-seeded', '1'); } catch (e) {}
-  if (skip) { cam.s = FIT * 1.6; tweenTo(0, 0, FIT, 1.1, () => { phase = 'world'; }); phaseT = 1.1; } else { cam.s = FIT * 3.4; cam.x = cam.y = 0; }
+  if (skip) { phaseT = 1.1; if (!restoreCam()) { cam.s = FIT * 1.6; tweenTo(0, 0, FIT, 1.1, () => { phase = 'world'; }); } } else { cam.s = FIT * 3.4; cam.x = cam.y = 0; }
 }
 function doBurst() {
   phase = 'burst'; phaseT = 0; buzz([15, 30, 25]);
   [0, 4, 7, 12, 16].forEach((k, i) => chime(k, .35, i * .08));
   for (let i = 0; i < 70; i++) { const a = rnd() * TAU, v = 80 + rnd() * 380; burst.push({ x: W / 2, y: H / 2, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 1, c: ['#ffe38a', '#ff9ec7', '#7ad7ff', '#9be36b', '#fff'][i % 5], r: 2 + rnd() * 4 }); }
 }
+// camera: approach / return restores the exact prior camera
+let approached = null, preCam = null, spinTo = null;
+const camSnap = () => ({ x: cam.x, y: cam.y, s: cam.s / FIT, spin });
+function approach(s) {
+  if (!approached) preCam = camSnap();
+  approached = s; spinV = 0; tweenTo(s.x, s.y, FIT * 2.6, .85); buzz(10); tone(hz(s.note) / 2, .6, 'sine', .25, hz(s.note));
+}
+function returnCam() {
+  const c = preCam || { x: 0, y: 0, s: 1, spin }; approached = null; preCam = null; spinTo = c.spin; spinV = 0;
+  tweenTo(c.x, c.y, c.s * FIT, .85, () => { spinTo = null; }); tone(hz(7), .5, 'sine', .2, hz(0));
+}
+function restoreCam() {
+  let c = null; try { c = JSON.parse(sessionStorage.getItem('gp-cam') || 'null'); sessionStorage.removeItem('gp-cam'); } catch (e) {}
+  if (!c) return false;
+  spin = c.spin; const s = ISL.find(i => i.id === c.from);
+  if (s) { const a = s.base + spin; cam.x = Math.cos(a) * RING; cam.y = Math.sin(a) * RING; cam.s = FIT * 6; s.pop = 1; }
+  approached = null; preCam = null; phaseT = 4;
+  tweenTo(c.x, c.y, c.s * FIT, 1.2, () => { phase = 'world'; }); tone(880, .8, 'sine', .2, 330); return true;
+}
 function home() {
   audio(); buzz(12); chime(0, .3); chime(7, .25, .1);
-  fly = null; tweenTo(0, 0, FIT, .9);
+  fly = null; if (approached) returnCam(); else tweenTo(0, 0, FIT, .9);
 }
 function enter(s) {
   if (fly) return;
   if (!s.awake) { s.wig = 1; snore(); buzz(8); return; }
+  const back = preCam || { x: 0, y: 0, s: 1, spin }; back.from = s.id; try { sessionStorage.setItem('gp-cam', JSON.stringify(back)); } catch (e) {}
   saveVisit(s.id); langSound(s); buzz([20, 40, 60]);
   tone(220, 1, 'sine', .25, 880, .1);
   fly = { s, t: 0 }; tweenTo(s.x, s.y, cam.s * 14, 1.05, () => { location.href = s.url; });
 }
 $home.onclick = home;
 $sound.onclick = () => { muted = !muted; localStorage.setItem('gp-muted', muted ? '1' : '0'); audio(); if (master) master.gain.value = muted ? 0 : .32; $sound.classList.toggle('off', muted); if (!muted) chime(4); };
-addEventListener('pageshow', e => { if (e.persisted) { fly = null; tween = null; cam.x = cam.y = 0; cam.s = FIT; phase = 'world'; try { visited = JSON.parse(localStorage.getItem('gp-visited') || '[]'); } catch (_) {} } });
+addEventListener('pageshow', e => { if (e.persisted) { fly = null; tween = null; phase = 'world'; try { visited = JSON.parse(localStorage.getItem('gp-visited') || '[]'); } catch (_) {} if (!restoreCam()) { cam.x = cam.y = 0; cam.s = FIT; } } });
 
 // ---------- life (creatures, weather, day/night) ----------
 const rot = (x, y, a) => { const c = Math.cos(a), s = Math.sin(a); return [x * c - y * s, x * s + y * c]; };
@@ -140,7 +165,7 @@ function sunMoonPos() { const [cx, cy] = w2s(0, 0), a = -2.2 + dayAng, r = cam.s
 
 // ---------- input ----------
 const P = new Map(); let mode = 'none', pinch = null, lastAng = 0, downT = 0, downX = 0, downY = 0, lastTap = { t: -9, x: 0, y: 0 };
-let lpTimer = 0, path = [], grabBoat = null, rub = { lx: 0, dir: 0, n: 0, t: 0 };
+let downIsl = null, pullIsl = null, lpTimer = 0, path = [], grabBoat = null, rub = { lx: 0, dir: 0, n: 0, t: 0 };
 ['gesturestart', 'gesturechange', 'dblclick', 'contextmenu'].forEach(ev => document.addEventListener(ev, e => e.preventDefault(), { passive: false }));
 document.addEventListener('touchmove', e => { if (e.target === cv) e.preventDefault(); }, { passive: false });
 const pang = (x, y) => { const [cx, cy] = w2s(0, 0); return Math.atan2(y - cy, x - cx); };
@@ -163,6 +188,7 @@ cv.addEventListener('pointerdown', e => {
     const [sun, moon] = sunMoonPos(); if (Math.hypot(x - sun[0], y - sun[1]) < Math.max(34, cam.s * .13) || Math.hypot(x - moon[0], y - moon[1]) < Math.max(34, cam.s * .11)) { toggleDay(); mode = 'none'; return; }
     const [cx, cy] = w2s(0, 0); if (Math.hypot(x - cx, y - cy) < cam.s * .2) { mode = 'core'; rub = { lx: x, dir: 0, n: 0, t: now }; return; }
     mode = 'tap'; lastAng = pang(x, y);
+    const gi = hitIsland(x, y); downIsl = gi; if (gi && groupOf(gi.id)) lpTimer = setTimeout(() => { if (mode === 'tap' && P.size === 1) { mode = 'pull'; pullIsl = gi; buzz(25); gi.wig = 1; tone(300, .4, 'triangle', .2, 500); } }, 420);
     if (onOcean(x, y)) lpTimer = setTimeout(() => { if (mode === 'tap' && P.size === 1) { mode = 'none'; const w = s2w(downX, downY); whaleJump(...toF(w[0], w[1])); } }, 480);
   }
 });
@@ -181,11 +207,15 @@ cv.addEventListener('pointermove', e => {
     const w = s2w(e.clientX, e.clientY), [fx, fy] = toF(w[0], w[1]); const l = Math.hypot(fx, fy), k = l > .95 ? .95 / l : 1;
     const dt = Math.max(.008, now - boatLast[2]); boatVel = [(fx * k - grabBoat.x) / dt, (fy * k - grabBoat.y) / dt]; boatLast[2] = now;
     grabBoat.x = fx * k; grabBoat.y = fy * k;
+  } else if (mode === 'pull' && pullIsl) {
+    pullIsl.wig = Math.min(1, Math.hypot(e.clientX - downX, e.clientY - downY) / 70);
+    if (Math.hypot(e.clientX - downX, e.clientY - downY) > 70) { splitGroup(pullIsl); pullIsl = null; mode = 'none'; }
   } else if (mode === 'core') {
     const dx = e.clientX - rub.lx; if (Math.abs(dx) > 5) { const dir = Math.sign(dx); if (dir !== rub.dir) { rub.n++; rub.dir = dir; } rub.lx = e.clientX; }
     if (rub.n >= 4) { rub.n = 0; giggle(); wakeT = now; for (let i = 0; i < 6; i++) hearts.push({ x: e.clientX, y: e.clientY, vx: (rnd() - .5) * 120, vy: -80 - rnd() * 120, t: 0 }); }
-  } else if (mode === 'tap' || mode === 'spin') {
-    if (mode === 'tap' && Math.hypot(e.clientX - downX, e.clientY - downY) > 10) { mode = 'spin'; clearTimeout(lpTimer); }
+  } else if (mode === 'tap' || mode === 'spin' || mode === 'lasso') {
+    if (mode === 'tap' && Math.hypot(e.clientX - downX, e.clientY - downY) > 10) { clearTimeout(lpTimer); mode = downIsl && visited.includes(downIsl.id) && visited.length > 1 ? 'lasso' : 'spin'; if (mode === 'lasso') tone(hz(12), .2, 'sine', .15); }
+    if (mode === 'lasso') { path.push([e.clientX, e.clientY]); if (path.length % 6 === 0) buzz(2); return; }
     if (mode === 'spin') {
       path.push([e.clientX, e.clientY]);
       const a = pang(e.clientX, e.clientY); let d = a - lastAng; d = Math.atan2(Math.sin(d), Math.cos(d)); lastAng = a;
@@ -208,7 +238,8 @@ function up(e) {
     if (P.size < 2) {
       const tw = pinch.twisting; mode = 'none';
       if (!tw && cam.s > FIT * 2.3) { const s = hitIsland(W / 2, H / 2, 1.6) || (pinch.mx != null && hitIsland(pinch.mx, pinch.my, 1.8)); if (s) return enter(s); }
-      if (cam.s < FIT * 1.25) tweenTo(0, 0, FIT, .6);
+      if (approached && cam.s < FIT * 2.6 * .8) returnCam();
+      else if (!approached && cam.s < FIT * 1.25) tweenTo(0, 0, FIT, .6);
       if (phase === 'reveal') phase = 'world';
     }
     return;
@@ -218,6 +249,7 @@ function up(e) {
     if (sp > .4) { noise(.35, .18, 1800, 1); buzz(12); } mode = 'none'; return;
   }
   if (mode === 'core') { if (now - downT < .4 && rub.n < 2) { giggle(); wakeT = now; } mode = 'none'; return; }
+  if (mode === 'lasso') { tryLasso(); mode = 'none'; path = []; return; }
   if (mode === 'spin') { const c = circleGesture(); if (c) { spinV = 0; const w = s2w(c[0], c[1]); whirlpool(...toF(w[0], w[1])); } }
   if (mode === 'tap' && now - downT < .5) tap(e.clientX, e.clientY);
   mode = 'none';
@@ -241,9 +273,9 @@ function tap(x, y) {
   ripples.push({ x, y, t: 0, c: s ? s.land : '#fff' });
   if (s) {
     buzz(10); s.hi = 1.5;
-    if (!s.awake) { s.wig = 1; snore(); return; }
-    if (dbl || now - s.tapT < 2.6) { enter(s); return; }
-    s.tapT = now; s.wig = 1; langSound(s); return;
+    if (!s.awake) { s.wig = 1; snore(); approach(s); return; }
+    if (dbl || approached === s) { enter(s); return; }
+    s.tapT = now; s.wig = 1; langSound(s); groupSing(s); approach(s); return;
   }
   if (onOcean(x, y)) { spray(x, y, 6); tone(hz(SCALE[(Math.random() * 5) | 0] + 12), .4, 'sine', .2); splash(.08); return; }
   if (dbl) { const w = s2w(x, y); tweenTo(w[0] * .6, w[1] * .6, cam.s * 1.8, .5); return; }
@@ -363,6 +395,82 @@ function drawCritter(s, u) {
   if (s.wet > 0) for (let i = 0; i < 3; i++) { const a = now * 3 + i * 2.1; ctx.globalAlpha = s.wet; star5(Math.cos(a) * u * .7, Math.sin(a) * u * .7, u * .08, '#bff0ff'); ctx.globalAlpha = 1; }
 }
 
+// ---------- areas + grouping ----------
+let areaNow = null, areaMix = 0, amb = [], groups = [];
+try { groups = JSON.parse(localStorage.getItem('gp-groups') || '[]'); } catch (e) {}
+const saveGroups = () => { try { localStorage.setItem('gp-groups', JSON.stringify(groups)); } catch (e) {} };
+const groupOf = id => groups.find(g => g.includes(id));
+const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+const mixHex = (a, b, k) => { const A = hex(a), B = hex(b); return `rgb(${A.map((v, i) => Math.round(lerp(v, B[i], k))).join(',')})`; };
+function groupSing(s) { const g = groupOf(s.id); if (!g) return; g.forEach((id, i) => { const m = ISL.find(q => q.id === id); if (m && m !== s) { m.wig = 1; m.hi = 1.5; chime(m.note, .22, .12 * (i + 1)); } }); }
+function inPoly(x, y, poly) { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [xi, yi] = poly[i], [xj, yj] = poly[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; }
+function tryLasso() {
+  if (path.length < 10) return false;
+  const [x0, y0] = path[0], [x1, y1] = path[path.length - 1]; let len = 0; for (let i = 1; i < path.length; i++) len += Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]);
+  if (Math.hypot(x1 - x0, y1 - y0) > Math.max(90, len * .3)) { noise(.2, .08, 1500); return false; }
+  const inside = ISL.filter(s => visited.includes(s.id) && (s === downIsl || inPoly(s.sx, s.sy, path)));
+  if (inside.length < 2) return false;
+  const ids = inside.map(s => s.id); groups = groups.map(g => g.filter(id => !ids.includes(id))).filter(g => g.length > 1); groups.push(ids); saveGroups();
+  inside.forEach((s, i) => { s.wig = 1; s.hi = 2; chime(s.note, .3, i * .12); }); buzz([15, 40, 15, 40, 40]);
+  inside.forEach(s => { for (let i = 0; i < 10; i++) { const a = rnd() * TAU; burst.push({ x: s.sx, y: s.sy, vx: Math.cos(a) * 160, vy: Math.sin(a) * 160, life: .9, c: '#ffd76b', r: 2 + rnd() * 2 }); } });
+  spinV = 0; return true;
+}
+function splitGroup(s) {
+  const g = groupOf(s.id); if (!g) return; groups = groups.filter(x => x !== g); saveGroups();
+  buzz([30, 20, 30]); noise(.25, .25, 2500, 3); tone(700, .3, 'square', .1, 200);
+  g.forEach(id => { const m = ISL.find(q => q.id === id); if (m) { m.wig = 1; for (let i = 0; i < 8; i++) { const a = rnd() * TAU; burst.push({ x: m.sx, y: m.sy, vx: Math.cos(a) * 220, vy: Math.sin(a) * 220, life: .7, c: '#fff3b0', r: 2 }); } } });
+}
+// group dance: members orbit their shared center together
+function groupOffsets() {
+  groups.forEach((g, gi) => {
+    const ms = g.map(id => ISL.find(q => q.id === id)).filter(Boolean); if (ms.length < 2) return;
+    const cx = ms.reduce((a, m) => a + m.x, 0) / ms.length, cy = ms.reduce((a, m) => a + m.y, 0) / ms.length, a = Math.sin(now * .9 + gi) * .16;
+    ms.forEach(m => { const [dx, dy] = rot(m.x - cx, m.y - cy, a); m.x = cx + dx * (1 - .04 * Math.sin(now * 1.8)); m.y = cy + dy * (1 - .04 * Math.sin(now * 1.8)); });
+  });
+}
+function drawGroups() {
+  groups.forEach(g => {
+    const ms = g.map(id => ISL.find(q => q.id === id)).filter(Boolean).sort((a, b) => a.base - b.base); if (ms.length < 2) return;
+    ctx.save(); ctx.strokeStyle = 'rgba(255,215,107,.85)'; ctx.lineWidth = Math.max(3, cam.s * .016); ctx.shadowColor = '#ffd76b'; ctx.shadowBlur = 14; ctx.setLineDash([cam.s * .03, cam.s * .025]); ctx.lineDashOffset = -now * 30;
+    ctx.beginPath(); ms.forEach((m, i) => i ? ctx.lineTo(m.sx, m.sy) : ctx.moveTo(m.sx, m.sy)); if (ms.length > 2) ctx.closePath(); ctx.stroke(); ctx.restore();
+    for (let i = 0; i < ms.length - (ms.length > 2 ? 0 : 1); i++) { const A = ms[i], B = ms[(i + 1) % ms.length], k = (now * .5 + i * .3) % 1; star5(lerp(A.sx, B.sx, k), lerp(A.sy, B.sy, k), Math.max(5, cam.s * .025), '#fff6c8'); }
+  });
+}
+function drawPads() {
+  const [cx, cy] = w2s(0, 0), R = cam.s, step = TAU / ISL.length;
+  Object.entries(AREAS).forEach(([k, A]) => {
+    const ms = ISL.filter(s => s.area === k), a0 = Math.min(...ms.map(s => s.base)) - step / 2 + spin + .03, a1 = Math.max(...ms.map(s => s.base)) + step / 2 + spin - .03;
+    ctx.fillStyle = A.c; ctx.globalAlpha = .16 + .1 * (areaNow === k ? areaMix : 0);
+    ctx.beginPath(); ctx.arc(cx, cy, R * .985, a0, a1); ctx.arc(cx, cy, R * .27, a1, a0, true); ctx.closePath(); ctx.fill();
+    ctx.globalAlpha = .9; ctx.strokeStyle = A.c; ctx.lineWidth = Math.max(3, R * .018); ctx.lineCap = 'round'; ctx.beginPath(); ctx.arc(cx, cy, R * .975, a0 + .05, a1 - .05); ctx.stroke(); ctx.globalAlpha = 1;
+  });
+}
+function updateArea(dt) {
+  let tgt = null;
+  if (cam.s > FIT * 1.5) { const s = approached || ISL.reduce((b, q) => Math.hypot(q.x - cam.x, q.y - cam.y) < Math.hypot(b.x - cam.x, b.y - cam.y) ? q : b); tgt = s.area; }
+  if (tgt !== areaNow) { if (areaMix < .05 || !tgt) { if (tgt && tgt !== areaNow && AREAS[tgt]) AREAS[tgt].notes.forEach((n, i) => tone(hz(n) / 2, 1.2, 'sine', .14, 0, i * .18)); areaNow = tgt || areaNow; } }
+  areaMix = lerp(areaMix, tgt && tgt === areaNow ? 1 : 0, Math.min(1, dt * 2.5));
+  if (areaNow && areaMix > .1 && rnd() < dt * 22 * areaMix) {
+    const fx = AREAS[areaNow].fx;
+    if (fx === 'bubble') amb.push({ fx, x: rnd() * W, y: H + 10, vx: 0, vy: -40 - rnd() * 50, r: 3 + rnd() * 7, t: 0, life: 6 });
+    else if (fx === 'petal') amb.push({ fx, x: rnd() * W, y: -10, vx: 20 + rnd() * 30, vy: 40 + rnd() * 40, r: 5 + rnd() * 5, t: 0, life: 7, a: rnd() * TAU });
+    else amb.push({ fx, x: rnd() * W, y: H * (.3 + rnd() * .7), vx: (rnd() - .5) * 60, vy: -60 - rnd() * 80, r: 1.5 + rnd() * 2, t: 0, life: 1.4 });
+  }
+  amb = amb.filter(p => { p.t += dt; p.x += (p.vx + (p.fx === 'bubble' ? Math.sin(p.t * 3 + p.r) * 20 : p.fx === 'petal' ? Math.sin(p.t * 2) * 30 : 0)) * dt; p.y += p.vy * dt; return p.t < p.life && p.y > -30 && p.y < H + 30; });
+}
+function drawAmb() {
+  const cur = areaNow && AREAS[areaNow].fx;
+  amb.forEach(p => {
+    if (p.fx !== cur) p.t += .03;
+    const al = Math.min(1, p.t * 2, (p.life - p.t)) * (p.fx === cur ? areaMix : .5);
+    ctx.globalAlpha = Math.max(0, al);
+    if (p.fx === 'bubble') { ctx.strokeStyle = 'rgba(220,245,255,.9)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, TAU); ctx.stroke(); }
+    else if (p.fx === 'petal') { ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.a + p.t * 2); ctx.fillStyle = '#ffb3d1'; ctx.beginPath(); ctx.ellipse(0, 0, p.r, p.r * .5, 0, 0, TAU); ctx.fill(); ctx.restore(); }
+    else { ctx.fillStyle = '#ffcf6b'; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, TAU); ctx.fill(); }
+  });
+  ctx.globalAlpha = 1;
+}
+
 // ---------- drawing helpers ----------
 function blob(r, wob, t) { ctx.beginPath(); for (let i = 0; i <= 40; i++) { const a = i / 40 * TAU; const rr = r * (1 + wob * Math.sin(a * 3 + t) + wob * .6 * Math.sin(a * 5 - t * .7)); i ? ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr) : ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr); } ctx.closePath(); }
 function star5(x, y, r, c) { ctx.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * .45 : r; ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } ctx.closePath(); ctx.fillStyle = c; ctx.fill(); }
@@ -429,7 +537,7 @@ function drawLang(s, u, t) {
 function drawIsland(s, t) {
   const p = back(clamp(s.pop, 0, 1)); if (p <= 0) return;
   const u = s.rp * p; s.wig = Math.max(0, s.wig - .016);
-  const sel = now - s.tapT < 2.6 && s.awake;
+  const sel = approached === s && s.awake;
   ctx.save(); ctx.translate(s.sx, s.sy);
   const wob = Math.sin(now * 22) * s.wig * .25; ctx.rotate(wob);
   const bob = Math.sin(now * 1.6 + s.base * 3) * u * .04; ctx.translate(0, bob);
@@ -469,12 +577,14 @@ let last = performance.now();
 function frame(ms) {
   const dt = Math.min(.05, (ms - last) / 1000); last = ms; now += dt; phaseT += dt; idle += dt;
   if (tween) { tween.t += dt / tween.dur; const k = ease(Math.min(1, tween.t)); cam.x = lerp(tween.x0, tween.x, k); cam.y = lerp(tween.y0, tween.y, k); cam.s = Math.exp(lerp(Math.log(tween.s0), Math.log(tween.s), k)); if (tween.t >= 1) { const d = tween.done; tween = null; d && d(); } }
-  if (mode !== 'spin') { spin += spinV * dt; spinV *= Math.pow(.12, dt); if (phase === 'world' && Math.abs(spinV) < .02) spin += dt * .03; }
+  if (mode !== 'spin') { spin += spinV * dt; spinV *= Math.pow(.12, dt); if (phase === 'world' && !approached && spinTo == null && Math.abs(spinV) < .02) spin += dt * .03; }
   if (fly) fly.t += dt;
-  if (phase !== 'seed') updateLife(dt);
+  if (phase !== 'seed') { updateLife(dt); updateArea(dt); }
+  if (spinTo != null) { spin = lerp(spin, spinTo, Math.min(1, dt * 5)); spinV = 0; }
+  if (approached && !tween && !fly && mode !== 'pinch') { const k = 1 - Math.exp(-dt * 4); cam.x = lerp(cam.x, approached.x, k); cam.y = lerp(cam.y, approached.y, k); }
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   // sky
-  const g = ctx.createRadialGradient(W / 2, H * .45, 0, W / 2, H / 2, Math.max(W, H) * .8); g.addColorStop(0, '#2a1f6e'); g.addColorStop(1, '#07061c');
+  const g = ctx.createRadialGradient(W / 2, H * .45, 0, W / 2, H / 2, Math.max(W, H) * .8); const A = areaNow && AREAS[areaNow]; g.addColorStop(0, A ? mixHex('#2a1f6e', A.sky[0], areaMix * (1 - night * .6)) : '#2a1f6e'); g.addColorStop(1, A ? mixHex('#07061c', A.sky[1], areaMix * .8) : '#07061c');
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
   const par = phase === 'seed' ? 0 : Math.log(cam.s / FIT) * 20;
   STARS.forEach(s => { ctx.globalAlpha = Math.min(1, (.4 + .6 * Math.abs(Math.sin(now * s.d * 2 + s.p))) * (.7 + night * .6)); ctx.fillStyle = '#fff'; const x = ((s.x * W - cam.x * 30 * s.d + spin * 20 * s.d) % W + W) % W, y = ((s.y * H - cam.y * 30 * s.d - par * s.d) % H + H) % H; ctx.fillRect(x, y, s.r, s.r); });
@@ -498,16 +608,19 @@ function frame(ms) {
     }
     drawSunMoon();
     drawPlanet();
-    if (phase !== 'burst') drawSea();
+    if (phase !== 'burst') { drawPads(); drawSea(); }
     // islands
     const revealT = phase === 'burst' ? -1 : (phase === 'reveal' ? phaseT - 1.1 : 99);
     ISL.forEach((s, i) => {
       s.pop = clamp((revealT - i * .16) / .5, 0, 1.2); if (s.pop > 0 && s.pop < .06 && !s.popped) { s.popped = 1; chime(s.note, .25); buzz(4); }
       const a = s.base + spin; s.x = Math.cos(a) * RING; s.y = Math.sin(a) * RING;
-      [s.sx, s.sy] = w2s(s.x, s.y); s.rp = IR * cam.s;
     });
+    groupOffsets();
+    ISL.forEach(s => { [s.sx, s.sy] = w2s(s.x, s.y); s.rp = IR * cam.s; });
+    drawGroups();
     ISL.forEach(s => { if (s.sx > -s.rp * 2 && s.sx < W + s.rp * 2 && s.sy > -s.rp * 2 && s.sy < H + s.rp * 2) drawIsland(s, now); });
-    if (phase !== 'burst') { drawNight(); drawAir(); }
+    if (phase !== 'burst') { drawNight(); drawAir(); drawAmb(); }
+    if (mode === 'lasso' && path.length > 1) { ctx.save(); ctx.strokeStyle = '#ffd76b'; ctx.shadowColor = '#ffd76b'; ctx.shadowBlur = 12; ctx.lineWidth = 6; ctx.lineCap = ctx.lineJoin = 'round'; ctx.beginPath(); path.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); ctx.stroke(); ctx.restore(); star5(path[path.length - 1][0], path[path.length - 1][1], 12, '#fff6c8'); }
     // collected stars row
     const got = ISL.filter(s => visited.includes(s.id)).length;
     if (phase === 'world' && !fly) for (let i = 0; i < ISL.length - 1; i++) star5(W / 2 + (i - (ISL.length - 2) / 2) * 26, Math.max(30, 26 + (window.visualViewport ? 0 : 0)), 9, i < got ? '#ffd76b' : 'rgba(255,255,255,.16)');
@@ -547,5 +660,6 @@ function drawPlanet() {
   ctx.restore();
   if (asleep) { ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; for (let i = 0; i < 3; i++) { const q = (now * .4 + i / 3) % 1; ctx.globalAlpha = Math.sin(q * Math.PI); ctx.font = `800 ${Math.round(cr * (.3 + q * .3))}px system-ui,sans-serif`; ctx.fillText('z', cx + cr * (.7 + q * .6), cy - cr * (.8 + q * 1.1)); } ctx.globalAlpha = 1; }
 }
+window.__gpDebug = () => ({ mode, phase, visited, spin, downIsl: downIsl && downIsl.id, isl: ISL.map(s => [s.id, s.sx | 0, s.sy | 0, s.rp | 0]), groups, path: path.length });
 requestAnimationFrame(frame);
 })();
