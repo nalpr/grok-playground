@@ -21,7 +21,7 @@ const ISL = [
   { id: 'atlas',  url: '../atlas/',  lang: 'space',    land: '#3b2a7a', deep: '#1b1145', note: 11 },
   { id: 'forest', url: null,         lang: 'forest',   land: '#5cc46b', deep: '#2e8a45', note: 12 },
 ];
-const RING = 0.64, IR = 0.215;
+const RING = 0.655, IR = 0.235;
 ISL.forEach((s, i) => { s.base = -Math.PI / 2 + i * TAU / ISL.length; s.awake = false; s.pop = 0; s.wig = 0; s.tapT = -9; s.x = 0; s.y = 0; s.sx = 0; s.sy = 0; s.rp = 0; });
 let visited = []; try { visited = JSON.parse(localStorage.getItem('gp-visited') || '[]'); } catch (e) {}
 const saveVisit = id => { if (!visited.includes(id)) visited.push(id); try { localStorage.setItem('gp-visited', JSON.stringify(visited)); } catch (e) {} };
@@ -39,7 +39,7 @@ checkAwake(); setInterval(checkAwake, 45000);
 
 // forest tree precompute
 function tree(d, len, ang) { if (!d) return null; return { len, ang, kids: [tree(d - 1, len * .72, ang - .45 - rnd() * .2), tree(d - 1, len * .72, ang + .4 + rnd() * .2)] }; }
-const TREES = [[-.35, .3, .5], [.3, .35, .42], [0, .1, .6]].map(([x, y, l]) => ({ x, y, t: tree(5, l * .38, 0) }));
+const TREES = [[-.42, .25, .42], [.42, .28, .38], [0, .2, .55]].map(([x, y, l]) => ({ x, y, t: tree(4, l * .42, 0) }));
 const STARS = Array.from({ length: 160 }, () => ({ x: rnd(), y: rnd(), r: rnd() * 1.6 + .3, p: rnd() * TAU, d: rnd() * .5 + .2 }));
 const CITY = Array.from({ length: 12 }, (_, i) => ({ h: .25 + rnd() * .45, c: ['#ff5d8f', '#ffd166', '#7ad7ff', '#b28dff', '#6ef0a7'][i % 5], w: rnd() }));
 
@@ -82,7 +82,7 @@ let seeded = false; try { seeded = sessionStorage.getItem('gp-seeded') === '1'; 
 function resize() {
   DPR = Math.min(window.devicePixelRatio || 1, 2.5); W = innerWidth; H = innerHeight;
   cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
-  const oldFit = FIT; FIT = Math.min(W, H) * .44; if (phase !== 'seed') cam.s *= FIT / oldFit;
+  const oldFit = FIT; FIT = Math.min(W * .49, H * .42); if (phase !== 'seed') cam.s *= FIT / oldFit;
 }
 addEventListener('resize', resize); resize(); cam.s = FIT;
 function tweenTo(x, y, s, dur, done) { tween = { x0: cam.x, y0: cam.y, s0: cam.s, x, y, s, t: 0, dur, done }; }
@@ -135,7 +135,7 @@ cv.addEventListener('pointermove', e => {
   if (mode === 'pinch' && P.size >= 2) {
     const [a, b] = [...P.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y);
     const ns = clamp(pinch.s * d / pinch.d, FIT * .55, FIT * 6); const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
-    cam.s = ns; cam.x = pinch.w[0] - (mx - W / 2) / ns; cam.y = pinch.w[1] - (my - H / 2) / ns; clampCam();
+    pinch.mx = mx; pinch.my = my; cam.s = ns; cam.x = pinch.w[0] - (mx - W / 2) / ns; cam.y = pinch.w[1] - (my - H / 2) / ns; clampCam();
   } else if (mode === 'tap' || mode === 'spin') {
     if (mode === 'tap' && Math.hypot(e.clientX - downX, e.clientY - downY) > 10) mode = 'spin';
     if (mode === 'spin') {
@@ -151,7 +151,7 @@ function up(e) {
   if (mode === 'pinch') {
     if (P.size < 2) {
       mode = 'none';
-      if (cam.s > FIT * 2.3) { const s = hitIsland(W / 2, H / 2, 1.6); if (s) return enter(s); }
+      if (cam.s > FIT * 2.3) { const s = hitIsland(W / 2, H / 2, 1.6) || (pinch.mx != null && hitIsland(pinch.mx, pinch.my, 1.8)); if (s) return enter(s); }
       if (cam.s < FIT * 1.25) tweenTo(0, 0, FIT, .6);
       if (phase === 'reveal') { phase = 'world'; }
     }
@@ -198,9 +198,9 @@ function gear(x, y, r, n, a, c) {
 }
 function drawTree(n, len, t, depth) {
   if (!n) return; ctx.save(); ctx.rotate(n.ang + Math.sin(t * 1.3 + depth) * .05 * depth);
-  ctx.lineWidth = Math.max(1, len * .16 * (depth + 1) / 3); ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -n.len * len); ctx.stroke();
+  ctx.lineWidth = Math.max(1.2, len * .07 / (depth + 1)); ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -n.len * len); ctx.stroke();
   ctx.translate(0, -n.len * len);
-  if (!n.kids[0]) { ctx.fillStyle = '#b6ff8a'; ctx.beginPath(); ctx.arc(0, 0, len * .06, 0, TAU); ctx.fill(); }
+  if (!n.kids[0]) { ctx.fillStyle = depth % 2 ? '#b6ff8a' : '#e9ff9a'; ctx.beginPath(); ctx.arc(0, 0, len * .09, 0, TAU); ctx.fill(); }
   n.kids.forEach(k => drawTree(k, len, t, depth + 1)); ctx.restore();
 }
 
@@ -220,7 +220,7 @@ function drawLang(s, u, t) {
       const n = 4, cw = u * .36;
       for (let i = 0; i < 12; i++) { const c = CITY[i], gx = (i % n - 1.5) * cw, gy = (((i / n) | 0) - 1) * cw * 1.2, h = cw * (.6 + c.h * .5 + Math.sin(t * 2 + i) * .04);
         ctx.fillStyle = c.c; ctx.fillRect(gx - cw * .36, gy + cw * .5 - h, cw * .72, h);
-        ctx.fillStyle = (Math.sin(t * 1.5 + i * 2.3) > .2) ? '#fff8c4' : 'rgba(255,255,255,.35)'; ctx.fillRect(gx - cw * .14, gy + cw * .5 - h * .7, cw * .28, cw * .22); }
+        ctx.fillStyle = (Math.sin(t * 1.5 + i * 2.3) > .2) ? '#fff8c4' : 'rgba(255,255,255,.35)'; ctx.fillRect(gx - cw * .2, gy + cw * .5 - h * .75, cw * .4, cw * .3); }
       break; }
     case 'space':
       ctx.fillStyle = '#ffd76b'; ctx.beginPath(); ctx.arc(0, 0, u * .16, 0, TAU); ctx.fill();
@@ -247,7 +247,7 @@ function drawLang(s, u, t) {
       for (let i = 0; i < 3; i++) { const p = (t * .5 + i / 3) % 1; star5(Math.sin(i * 2 + t) * .3 * u, (-.4 - p * .45) * u, u * .07 * (1 - p), '#ffd76b'); }
       break; }
     case 'forest':
-      ctx.strokeStyle = '#6b4226'; TREES.forEach(tr => { ctx.save(); ctx.translate(tr.x * u, (tr.y + .45) * u); drawTree(tr.t, u, t, 0); ctx.restore(); }); break;
+      ctx.strokeStyle = '#8a5a34'; TREES.forEach(tr => { ctx.save(); ctx.translate(tr.x * u, (tr.y + .45) * u); drawTree(tr.t, u, t, 0); ctx.restore(); }); break;
   }
 }
 
@@ -332,7 +332,7 @@ function frame(ms) {
     const got = ISL.filter(s => visited.includes(s.id)).length;
     if (phase === 'world' && !fly) for (let i = 0; i < ISL.length - 1; i++) star5(W / 2 + (i - (ISL.length - 2) / 2) * 26, Math.max(30, 26 + (window.visualViewport ? 0 : 0)), 9, i < got ? '#ffd76b' : 'rgba(255,255,255,.16)');
     // hints
-    if (phase === 'world' && !fly && !spun && idle > 2.5) drawHand(W / 2, Math.min(H - 90, H / 2 + FIT * 1.05), now, 'spin');
+    if (phase === 'world' && !fly && !spun && idle > 2.5) drawHand(W / 2, Math.min(H - 150, H / 2 + FIT * 1.15), now, 'spin');
     else if (phase === 'world' && !fly && idle > 7) { const aw = ISL.filter(s => s.awake); if (aw.length) { const s = aw[Math.floor(now / 6) % aw.length]; drawHand(s.sx + s.rp * .3, s.sy + s.rp * .3, now, 'tap'); } }
   }
   // burst particles
