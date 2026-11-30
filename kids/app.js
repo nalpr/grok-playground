@@ -123,6 +123,14 @@ function drawBody(b) {
   const p = b.plugin || {}; if (p.hidden) return;
   if (p.draw) { p.draw(b); return; }
   const fill = p.fill || '#ccc', r = bodyRadius(b);
+  // personality: breathing idle wobble, stretch along fast motion, puff up when lifted
+  const sp0 = b.speed, lift = p.lift || 0;
+  if (lift > 0.02) { g.fillStyle = '#2b3a5522'; g.beginPath(); g.ellipse(b.position.x, GT + 4, r * (1.1 - lift * 0.3), 6 + 4 * (1 - lift), 0, 0, 7); g.fill(); }
+  g.save(); g.translate(b.position.x, b.position.y);
+  if (sp0 > 5 && !b.isStatic) { const va = Math.atan2(b.velocity.y, b.velocity.x), k = Math.min(0.22, (sp0 - 5) * 0.025); g.rotate(va); g.scale(1 + k, 1 - k * 0.8); g.rotate(-va); }
+  else if (!b.isStatic && p.face) { const w = Math.sin(frameN * 0.07 + b.id) * 0.03; g.scale(1 + w, 1 - w); }
+  if (lift > 0.02) g.scale(1 + lift * 0.14, 1 + lift * 0.14);
+  g.translate(-b.position.x, -b.position.y);
   g.lineWidth = Math.max(2, 3 * S); g.strokeStyle = shade(fill, -45); g.fillStyle = fill; g.lineJoin = 'round';
   if (b.circleRadius) {
     const sq = p.squash || 0; g.save(); g.translate(b.position.x, b.position.y + r * sq * 0.35);
@@ -135,6 +143,7 @@ function drawBody(b) {
   }
   if (p.emoji) { g.save(); g.translate(b.position.x, b.position.y); g.rotate(b.angle); g.font = `${Math.round(r * (p.emojiScale || 1.5))}px "Noto Color Emoji","Apple Color Emoji","Segoe UI Emoji",sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(p.emoji, 0, r * 0.08); g.restore(); }
   if (p.face && !p.emoji) drawFace(b, b.circleRadius ? r * (1 - (p.squash || 0) * 0.3) : r);
+  g.restore();
   if (p.selected) { g.strokeStyle = '#ffcc00'; g.lineWidth = 5 * S + 2; g.setLineDash([10, 8]); g.beginPath(); g.arc(b.position.x, b.position.y, r + 10 * S + 4, 0, 7); g.stroke(); g.setLineDash([]); }
 }
 function emojiAt(e, x, y, size, rot = 0) {
@@ -177,6 +186,7 @@ function draw() {
   drawConstraints();
   for (const b of bodies) drawBody(b);
   scene.over && scene.over();
+  drawFx();
   drawRipples(); drawHint();
   if (mc && mc.body) { const m = mouse.position; g.fillStyle = '#ffffff99'; g.beginPath(); g.arc(m.x, m.y, 16 * S + 6, 0, 7); g.fill(); emojiAt('✊', m.x, m.y, 30 * S + 12); }
 }
@@ -191,6 +201,9 @@ function frame(t) {
     const p = b.plugin; if (p.squash) p.squash *= p.squashDecay || 0.86; if (p.wow > 0) p.wow--;
     if (!b.isStatic && b.position.y > H + 400) { if (scene.lost) scene.lost(b); else Composite.remove(engine.world, b); }
   }
+  if (mc && mc.body) { const b = mc.body, held = performance.now() - (b.plugin.grabT || 0); if (held > 380 && !b.plugin.lifted) { b.plugin.lifted = true; blip(700, 0.25, 'sine', 0.08, 1.6); } }
+  for (const b of Composite.allBodies(engine.world)) { const p = b.plugin; const tgt = p.lifted && mc.body === b ? 1 : 0; if (p.lift || tgt) p.lift = (p.lift || 0) + (tgt - (p.lift || 0)) * 0.2; }
+  critterStep();
   draw();
 }
 let progress = new Set(), noticeShown = false, popTimer = 0;
@@ -199,7 +212,7 @@ const api = {
     progress.add(key ?? progress.size);
     if (!noticeShown && progress.size >= (scene.need || 2) && scene.quiz) { noticeShown = true; setTimeout(() => { $('noticeBtn').hidden = false; speak('You are doing great! Tap the pink button. What did you notice?'); }, 1600); }
   },
-  pop(text, color) { const el = $('pop'); el.textContent = text; el.style.color = color || '#fff'; el.classList.add('show'); clearTimeout(popTimer); popTimer = setTimeout(() => el.classList.remove('show'), 1600); },
+  pop(text, color) { critterReact('cheer'); const el = $('pop'); el.textContent = text; el.style.color = color || '#fff'; el.classList.add('show'); clearTimeout(popTimer); popTimer = setTimeout(() => el.classList.remove('show'), 1600); },
 };
 function setTools(list) {
   const t = $('tools'); t.innerHTML = ''; t.classList.toggle('compact', list.length > 6 && window.innerWidth < 760);
@@ -216,13 +229,13 @@ let down = null; const ptrs = new Map(); let pinch = null; const ripples = []; l
 const local = (e) => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
 const visibleBodies = () => Composite.allBodies(engine.world).filter((b) => !b.plugin.hidden && b.label !== 'ground' && b.label !== 'wall');
 cv.addEventListener('pointerdown', (e) => {
-  audio(); if (!scene) return; const q = local(e); ptrs.set(e.pointerId, q); lastTouch = performance.now(); scene.touched = true;
+  audio(); askMotion(); if (!scene) return; const q = local(e); ptrs.set(e.pointerId, q); lastTouch = performance.now(); scene.touched = true;
   ripples.push({ x: q.x, y: q.y, t: 0 });
   if (ptrs.size === 1) { down = { ...q, t: performance.now(), hit: Query.point(visibleBodies(), q)[0] }; }
   if (ptrs.size === 2 && scene.pinch !== false) {
     const [p1, p2] = [...ptrs.values()], mid = { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 };
     const target = mc.body || (down && down.hit) || Query.point(visibleBodies(), mid)[0] || Query.point(visibleBodies(), p1)[0];
-    if (target && !target.isStatic) { pinch = { b: target, d: Math.hypot(p1.x - p2.x, p1.y - p2.y), s: 1 }; mc.constraint.bodyB = null; mc.body = null; down = null; }
+    if (target && !target.isStatic) { pinch = { b: target, d: Math.hypot(p1.x - p2.x, p1.y - p2.y), a: Math.atan2(p2.y - p1.y, p2.x - p1.x), s: 1 }; mc.constraint.bodyB = null; mc.body = null; down = null; }
   }
 });
 cv.addEventListener('pointermove', (e) => {
@@ -230,6 +243,8 @@ cv.addEventListener('pointermove', (e) => {
   if (pinch && ptrs.size >= 2) {
     const [p1, p2] = [...ptrs.values()], d = Math.hypot(p1.x - p2.x, p1.y - p2.y), k = d / (pinch.d || 1);
     const ns = Math.max(0.4, Math.min(3, pinch.s * k)), f = ns / pinch.s;
+    const an = Math.atan2(p2.y - p1.y, p2.x - p1.x); let da = an - pinch.a; if (da > Math.PI) da -= 2 * Math.PI; if (da < -Math.PI) da += 2 * Math.PI;
+    if (Math.abs(da) > 0.01) { Body.rotate(pinch.b, da); Body.setAngularVelocity(pinch.b, 0); pinch.a = an; }
     if (Math.abs(f - 1) > 0.02) { Body.scale(pinch.b, f, f); if (pinch.b.circleRadius) pinch.b.circleRadius *= 1; pinch.s = ns; pinch.d = d; blip(300 + ns * 200, 0.04, 'sine', 0.05); }
   }
 });
@@ -237,7 +252,9 @@ const endPtr = (e) => {
   const had = ptrs.delete(e.pointerId); if (!had || !scene) return;
   if (pinch) { if (ptrs.size < 2) { pinch = null; down = null; } return; }
   if (!down) return; const q = local(e), dx = q.x - down.x, dy = q.y - down.y, dt = performance.now() - down.t, dist = Math.hypot(dx, dy);
-  if (dist < 14 && dt < 450 && scene.tap) scene.tap(q.x, q.y, Query.point(visibleBodies(), q)[0]);
+  const th = Query.point(visibleBodies(), q)[0];
+  if (dist < 14 && dt < 450 && th && th.label === 'critter') { const k = th.plugin.critter; k.mood = 'happy'; k.moodT = 80; Body.setVelocity(th, { x: 0, y: -7 * Math.sqrt(S + 0.3) }); fx.push({ e: '💖', x: th.position.x, y: th.position.y - 20, vy: -1.4, life: 60 }); [880, 1100, 1320].forEach((f, i) => setTimeout(() => blip(f, 0.08, 'sine', 0.08), i * 70)); }
+  else if (dist < 14 && dt < 450 && scene.tap) scene.tap(q.x, q.y, th);
   else if (dist >= 40 && !down.hit && scene.swipe) scene.swipe(dx, dy, Math.max(60, dt));
   down = null;
 };
@@ -269,6 +286,7 @@ function collisions(e) {
       if (frameN - (collisions.lf || 0) > 3) { collisions.lf = frameN; blip(Math.max(140, 700 - Math.sqrt(m) * 90), 0.09, 'sine', Math.min(0.18, rv * 0.015)); }
       for (const o of [a, b]) if (!o.isStatic && o.circleRadius) o.plugin.squash = Math.min(1, Math.max(o.plugin.squash || 0, rv / 16));
     }
+    if (rv > 6 && (a.label === 'ground' || b.label === 'ground') && a.label !== 'critter' && b.label !== 'critter' && frameN - (collisions.lc || 0) > 40) { collisions.lc = frameN; critterReact('cheer', a.label === 'ground' ? b : a); }
     scene.hit && scene.hit(a, b, rv);
   }
 }
@@ -280,13 +298,16 @@ function startStation(id) {
   $('play').style.setProperty('--accent', st.bg);
   history.replaceState(null, '', '#' + id);
   const build = (pass) => {
-    sizeCanvas(); palI = 0; progress = new Set(); noticeShown = false;
+    sizeCanvas(); palI = 0; progress = new Set(); noticeShown = false; fx = [];
     engine = Engine.create({ enableSleeping: false });
     mc = MouseConstraint.create(engine, { mouse, constraint: { stiffness: 0.25, damping: 0.1, render: { visible: false } } });
     mc.collisionFilter.mask = 0x0001;
     Composite.add(engine.world, mc);
     Events.on(engine, 'collisionStart', collisions);
-    Events.on(mc, 'startdrag', (e) => { blip(520, 0.08, 'triangle', 0.1); if (e.body) e.body.plugin.wow = 20; scene.grab && scene.grab(e.body); });
+    Events.on(mc, 'startdrag', (e) => { blip(520, 0.08, 'triangle', 0.1); if (e.body) { e.body.plugin.wow = 20; e.body.plugin.grabT = performance.now(); } scene.grab && scene.grab(e.body); });
+    Events.on(mc, 'enddrag', (e) => { const b = e.body; if (!b) return; b.plugin.lifted = false;
+      const v = b.velocity, sp = Math.hypot(v.x, v.y); // flick: a quick fling throws a bit harder
+      if (sp > 3) { const k = Math.min(1.8, 1 + sp * 0.05); Body.setVelocity(b, { x: v.x * k, y: v.y * k }); blip(400 + sp * 20, 0.15, 'triangle', 0.08, 1.8); critterReact('wow', b); } });
     scene = st.make(api); scene.station = st;
     setTools(scene.tools || []);
     // the tool bar changes the stage height: rebuild once at the real size
@@ -362,7 +383,7 @@ function makePush(api) {
   const bb = ball(W * 0.2, shelfY - r, r, { restitution: 0.55, friction: 0.02, frictionAir: 0.006, plugin: { fill: '#ff6b6b', stripes: '#fff3', face: true } });
   Body.setMass(bb, 1);
   const rock = Bodies.polygon(W * 0.2, GT - 64 * S, 7, 66 * S + 10, { chamfer: { radius: 16 * S + 3 }, friction: 0.35, frictionStatic: 0.4, plugin: { fill: '#9aa3b2', face: true, speckle: true } });
-  Body.setMass(rock, 9); add(shelf, bb, rock);
+  Body.setMass(rock, 9); add(shelf, bb, rock); addCritters(1, () => ({ x: W * 0.7, y: shelfY - 30 })); addCritters(2);
   let hands = 0, dir = 1, pushes = 0;
   function push(d, k = 1) {
     dir = d; hands = 26; const J = (15 * S + 4) * k;
@@ -394,7 +415,7 @@ function makeGravity(api) {
   Body.setMass(stone, 5);
   const fw = 110 * S + 20, fh = 26 * S + 6;
   const feather = Bodies.rectangle(W * 0.65, topY, fw, fh, { chamfer: { radius: fh * 0.48 }, frictionAir: 0.1, restitution: 0, friction: 0.8, plugin: { draw: drawFeather } });
-  Body.setMass(feather, 0.2); add(stone, feather);
+  Body.setMass(feather, 0.2); add(stone, feather); addCritters(2, (i) => ({ x: W * (i ? 0.62 : 0.38), y: GT - 30 }));
   function drawFeather(b) {
     g.save(); g.translate(b.position.x, b.position.y); g.rotate(b.angle);
     g.fillStyle = '#fff'; g.strokeStyle = '#a7b6d6'; g.lineWidth = 3 * S + 1;
@@ -537,16 +558,18 @@ function makeBuild(api) {
     else b = ball(x, y0, u * 0.45, { friction: 0.6, restitution: 0.2 });
     add(b); blip(500, 0.1, 'triangle', 0.1, 1.5); api.bump('spawn');
   }
-  const blocks = () => Composite.allBodies(engine.world).filter((b) => !b.isStatic && b.label !== 'Mouse');
+  const blocks = () => Composite.allBodies(engine.world).filter((b) => !b.isStatic && b.label !== 'critter');
   const pick = (s, t) => ({ e: { square: '🟧', plank: '➖', tri: '🔺', ball: '⚪' }[s], t, group: 'shape', sel: s === 'square', on: () => { shape = s; spawn(W / 2 + rand(-20, 20), 60); } });
+  addCritters(2, (i) => ({ x: W * (0.55 + i * 0.25), y: GT - 30 }));
   for (let i = 0; i < 3; i++) { shape = 'square'; const b = box(W * 0.25 + i * 4, GT - u / 2 - i * u, u, u, { friction: 0.9, frictionStatic: 1.2, restitution: 0 }); add(b); }
   shape = 'square';
   return {
     intro: 'Tap the sky to drop blocks. Build a tower up to the star! Pinch a block with two fingers to make it bigger or smaller.', need: 2, icons: '🧱⬆️⭐  👆',
     hint: { kind: 'tap', from: () => ({ x: W * 0.55, y: goalY + 40 }) },
     tools: [pick('square', 'Block'), pick('plank', 'Plank'), pick('tri', 'Roof'), pick('ball', 'Ball'),
-      { e: '🫨', t: 'Shake', on: () => { shake = 100; gx = gb.position.x; say('Earthquake! Wide towers stay standing!'); blip(80, 1.2, 'sawtooth', 0.08); api.bump('shake'); } },
+      { e: '🫨', t: 'Shake', on: () => scene.shake() },
       { e: '🧹', t: 'Clear', on: () => { blocks().forEach((b) => Composite.remove(engine.world, b)); done = false; boop(); } }],
+    shake() { shake = 100; gx = gb.position.x; say('Earthquake! Wide towers stay standing!'); blip(80, 1.2, 'sawtooth', 0.08); api.bump('shake'); critterReact('wow'); },
     tap(x, y, hit) { if (!hit) spawn(x, y); },
     update() {
       tick++;
@@ -596,6 +619,7 @@ function makeSeesaw(api) {
     const b = Bodies.rectangle(x, cloudY - s / 2 - 20, s, s * 0.86, { chamfer: { radius: s * 0.3 }, friction: 1, frictionStatic: 3, restitution: 0, plugin: { fill: '#fff7e6', emoji: e, emojiScale: 1.25, w: m } });
     Body.setMass(b, m); Body.setInertia(b, b.inertia * 3); add(b); return b;
   });
+  addCritters(2, (i) => ({ x: px + (i ? 1 : -1) * L * 0.3, y: py - 40 }));
   let balT = 0, wasBalanced = true, lastKey = '', tick = 0;
   const onPlank = () => animals.filter((a) => a !== mc.body && Math.abs(a.position.x - plank.position.x) < L / 2 + 10 && a.position.y < plank.position.y && a.position.y > plank.position.y - 200 * S - 60 && a.bounds.max.y < GT - 2);
   return {
@@ -605,6 +629,7 @@ function makeSeesaw(api) {
     update() {
       tick++;
       const on = onPlank();
+      if (!on.length) Body.setAngularVelocity(plank, plank.angularVelocity * 0.8 - plank.angle * 0.04); // empty seesaw rests level; critters just ride it
       // kid-friendly tolerance: when the turning pushes on both sides are nearly equal, settle the plank level
       if (on.length >= 2) { let tq = 0, mm = 0; for (const o of on) { const t1 = o.mass * (o.position.x - plank.position.x); tq += t1; mm += Math.abs(t1); } if (mm > 1 && Math.abs(tq) / mm < 0.08) Body.setAngularVelocity(plank, plank.angularVelocity * 0.5 - plank.angle * 0.06); }
       const a = Math.abs(plank.angle), calm = Math.abs(plank.angularVelocity) < 0.004;
@@ -642,6 +667,7 @@ function makeBounce(api) {
     { e: '🟤', fill: '#b07a52', rest: 0.02, decay: 0.997, x: 0.75, k: 'clay' },
   ];
   const balls = kinds.map((k) => { const b = ball(W * k.x, topY, r, { restitution: k.rest, friction: 0.2, frictionAir: 0.0005, plugin: { fill: k.fill, face: true, squashDecay: k.decay, kind: k } }); add(b); return b; });
+  addCritters(2, (i) => ({ x: W * (i ? 0.88 : 0.12), y: GT - 30 }));
   let held = true, peaks = [], tick = 0, drops = 0;
   function reset() { held = true; peaks = []; balls.forEach((b, i) => { hold(b, W * kinds[i].x, topY); b.plugin.squash = 0; b.plugin.prevVy = 0; }); }
   function drop() { if (!held) { reset(); setTimeout(drop, 350); return; } held = false; drops++; blip(800, 0.5, 'sine', 0.08, 0.3); say(drops === 1 ? 'Drop! Watch how high each one bounces.' : 'Look at the dots. They show how high each ball got.'); setTimeout(() => { api.bump(); if (drops === 1) say('The springy ball keeps its bounce energy! Squishy clay goes splat and stops.'); }, 2800); }
@@ -715,7 +741,7 @@ function makeCreate(api) {
   for (const w of [w1, w2]) add(Constraint.create({ bodyA: w, bodyB: body, pointA: { x: 0, y: 0 }, pointB: { x: w.position.x - body.position.x, y: w.position.y - body.position.y }, length: 0, stiffness: 0.9, damping: 0.1, plugin: { kind: 'join' } }));
   const bl = spawn('balloon', W * 0.7, GT - u * 4), bx = box(W * 0.7, GT - u * 0.6, u * 0.9, u * 0.9); add(bx);
   add(Constraint.create({ bodyA: bl, bodyB: bx, pointA: { x: 0, y: bl.circleRadius * 1.1 }, pointB: { x: 0, y: -u * 0.4 }, length: u * 1.6, stiffness: 0.05, damping: 0.05, plugin: { kind: 'rope' } }));
-  const ramp = Bodies.rectangle(W * 0.62, GT - u * 0.5, u * 4, u * 0.35, { isStatic: true, angle: -0.2, friction: 0.8, plugin: { fill: '#c98b52' } }); add(ramp);
+  const ramp = Bodies.rectangle(W * 0.62, GT - u * 0.5, u * 4, u * 0.35, { isStatic: true, angle: -0.2, friction: 0.8, plugin: { fill: '#c98b52' } }); add(ramp); addCritters(2, (i) => ({ x: W * (i ? 0.9 : 0.1), y: GT - 30 }));
   const TOOLS = {
     move: 'Drag things around! Pick a shape and tap to make it.',
     ball: 'Tap anywhere to make balls!', box: 'Tap to make boxes!', tri: 'Tap to make triangles!', plank: 'Tap to make planks!', wheel: 'Tap to make wheels!',
@@ -755,6 +781,109 @@ function makeCreate(api) {
     over() { for (const b of Composite.allBodies(engine.world)) if (b.plugin.balloon && b.position.y < -50) { Composite.remove(engine.world, b); } },
     quiz: null,
   };
+}
+
+
+/* =================================================================
+   CRITTERS: little island creatures with simple behaviours
+   wander · hop-walk · watch the finger · flee falling things · cheer at landings · ride things · love being tapped
+   ================================================================= */
+const CRIT_COLORS = ['#ffb3c7', '#9fe3b5', '#ffd27a', '#a9c8ff', '#d4b5ff'];
+let fx = [];
+function addCritters(n, where) {
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const r = 15 * S + 7, pos = where ? where(i) : { x: W * (0.15 + 0.7 * Math.random()), y: GT - r - 2 };
+    const c = Bodies.circle(pos.x, pos.y, r, { label: 'critter', friction: 0.6, frictionAir: 0.01, restitution: 0.2,
+      plugin: { draw: drawCritter, trails: false, critter: { dir: Math.random() < 0.5 ? -1 : 1, t: rand(0, 120), mood: 'calm', moodT: 0, col: CRIT_COLORS[(i + palI) % 5], kind: i % 3, home: pos } } });
+    Body.setMass(c, 0.25); Body.setInertia(c, Infinity); add(c); out.push(c);
+  }
+  return out;
+}
+const critters = () => (engine ? Composite.allBodies(engine.world).filter((b) => b.label === 'critter') : []);
+function critterReact(kind, at) {
+  const ax = at && at.position ? at.position.x : at ? at.x : W / 2;
+  for (const c of critters()) {
+    const k = c.plugin.critter, near = Math.abs(c.position.x - ax) < W * 0.45;
+    if (!near && kind !== 'cheer') continue;
+    if (kind === 'cheer' || kind === 'wow') { k.mood = 'happy'; k.moodT = 70; if (Math.abs(c.velocity.y) < 1) Body.setVelocity(c, { x: c.velocity.x * 0.3, y: -(5 + Math.random() * 2) * Math.sqrt(S + 0.3) }); if (Math.random() < 0.6) fx.push({ e: Math.random() < 0.5 ? '✨' : '💛', x: c.position.x, y: c.position.y - 20, vy: -1.2, life: 50 }); }
+  }
+}
+function critterStep() {
+  if (!engine) return; const m = ptrs.size ? [...ptrs.values()][0] : null;
+  const dyn = Composite.allBodies(engine.world).filter((b) => !b.isStatic && b.label !== 'critter' && !b.plugin.hidden);
+  for (const c of critters()) {
+    const k = c.plugin.critter, r = c.circleRadius; k.t++; if (k.moodT > 0 && --k.moodT === 0) k.mood = 'calm';
+    if (mc.body === c) { k.mood = 'held'; k.moodT = 30; continue; }
+    const grounded = Math.abs(c.velocity.y) < 0.6;
+    // danger: something falling toward me -> run!
+    let danger = null;
+    for (const b of dyn) { if (b.velocity.y > 2.2 && b.position.y < c.position.y - r && Math.abs(b.position.x - c.position.x) < bodyRadius(b) + r * 3) { danger = b; break; } }
+    if (danger) { k.mood = 'scared'; k.moodT = 50; k.dir = c.position.x < danger.position.x ? -1 : 1; if (c.position.x < r * 3) k.dir = 1; if (c.position.x > W - r * 3) k.dir = -1; }
+    let vx = 0;
+    if (k.mood === 'scared') vx = k.dir * (3.2 * S + 1.6);
+    else if (m && Math.abs(m.x - c.position.x) < W * 0.5) { k.look = m; const d = m.x - c.position.x; vx = Math.abs(d) > r * 4 ? Math.sign(d) * (1.1 * S + 0.5) : 0; k.dir = Math.sign(d) || k.dir; } // curious: comes to watch the finger
+    else { k.look = null; if (k.t % 160 === 0) k.dir = Math.random() < 0.25 ? 0 : Math.random() < 0.5 ? -1 : 1; vx = k.dir * (0.9 * S + 0.4); }
+    if (c.position.x < r * 2 && vx < 0) k.dir = 1; if (c.position.x > W - r * 2 && vx > 0) k.dir = -1;
+    if (grounded) {
+      Body.setVelocity(c, { x: c.velocity.x * 0.7 + vx * 0.3, y: c.velocity.y });
+      if (vx && k.t % (k.mood === 'scared' ? 12 : 22) === 0) Body.setVelocity(c, { x: c.velocity.x, y: -(2.2 + (k.mood === 'scared' ? 1.5 : 0)) * Math.sqrt(S + 0.3) }); // hop-walk
+      if (k.mood === 'calm' && !vx && Math.random() < 0.004) Body.setVelocity(c, { x: 0, y: -4 * Math.sqrt(S + 0.3) }); // happy little jump
+    }
+    // riding: standing on something that moves -> wheee
+    if (Math.abs(c.angularVelocity) < 1 && k.mood === 'calm' && c.speed > 4) { k.mood = 'happy'; k.moodT = 40; }
+    if (c.position.y > H + 100 || c.position.y < -400) { Body.setPosition(c, { x: k.home.x, y: Math.min(k.home.y, H * 0.3) }); Body.setVelocity(c, { x: 0, y: 0 }); }
+  }
+  fx = fx.filter((f) => f.life-- > 0); for (const f of fx) { f.y += f.vy; f.x += Math.sin(f.life * 0.2) * 0.6; }
+}
+function drawCritter(c) {
+  const k = c.plugin.critter, r = c.circleRadius, x = c.position.x, y = c.position.y, t = frameN + c.id * 13;
+  const walk = Math.abs(c.velocity.x) > 0.3, sq = Math.min(0.25, Math.abs(c.velocity.y) * 0.04), face = c.velocity.x >= 0 ? 1 : -1;
+  g.save(); g.translate(x, y);
+  g.fillStyle = '#2b3a5522'; g.beginPath(); g.ellipse(0, r * 0.95, r * 0.8, r * 0.18, 0, 0, 7); g.fill();
+  const sy = 1 + (c.velocity.y < -0.5 ? sq : -sq * 0.6) + Math.sin(t * 0.12) * 0.03, sx = 2 - sy;
+  g.scale(sx, sy);
+  // feet
+  g.fillStyle = shade(k.col, -40); for (const s2 of [-1, 1]) { const ph = walk ? Math.sin(t * 0.4 + (s2 > 0 ? 3 : 0)) * r * 0.25 : 0; g.beginPath(); g.ellipse(s2 * r * 0.45 + ph, r * 0.85, r * 0.28, r * 0.17, 0, 0, 7); g.fill(); }
+  // ears / antenna by kind
+  g.fillStyle = k.col; g.strokeStyle = shade(k.col, -50); g.lineWidth = 2.5;
+  if (k.kind === 0) { for (const s2 of [-1, 1]) { g.beginPath(); g.ellipse(s2 * r * 0.45, -r * 0.95, r * 0.22, r * 0.45, s2 * 0.3, 0, 7); g.fill(); g.stroke(); } }
+  else if (k.kind === 1) { g.beginPath(); g.moveTo(0, -r); g.quadraticCurveTo(r * 0.3 * Math.sin(t * 0.1), -r * 1.6, r * 0.2, -r * 1.7); g.stroke(); g.fillStyle = '#ffd25e'; g.beginPath(); g.arc(r * 0.2, -r * 1.7, r * 0.18, 0, 7); g.fill(); g.fillStyle = k.col; }
+  else { for (const s2 of [-1, 1]) { g.beginPath(); g.arc(s2 * r * 0.6, -r * 0.75, r * 0.28, 0, 7); g.fill(); g.stroke(); } }
+  // arms up when happy / held
+  if (k.mood === 'happy' || k.mood === 'held') { g.strokeStyle = shade(k.col, -40); g.lineWidth = r * 0.18; g.lineCap = 'round'; for (const s2 of [-1, 1]) { g.beginPath(); g.moveTo(s2 * r * 0.8, -r * 0.1); g.lineTo(s2 * r * 1.25, -r * 0.7 + Math.sin(t * 0.5) * r * 0.15); g.stroke(); } }
+  g.fillStyle = k.col; g.strokeStyle = shade(k.col, -50); g.lineWidth = 2.5; g.beginPath(); g.arc(0, 0, r, 0, 7); g.fill(); g.stroke();
+  g.fillStyle = '#ffffff55'; g.beginPath(); g.ellipse(-r * 0.35, -r * 0.4, r * 0.25, r * 0.15, -0.5, 0, 7); g.fill();
+  // eyes: watch the finger (or the danger), blink
+  const blink = t % 190 < 6, L = k.look ? Math.atan2(k.look.y - y, k.look.x - x) : face > 0 ? 0 : Math.PI;
+  for (const s2 of [-1, 1]) {
+    const ex = s2 * r * 0.33 + face * r * 0.08, ey = -r * 0.12, er = r * 0.24;
+    g.fillStyle = '#fff'; g.beginPath(); if (blink && k.mood !== 'scared') g.ellipse(ex, ey, er, er * 0.2, 0, 0, 7); else g.arc(ex, ey, er * (k.mood === 'scared' ? 1.25 : 1), 0, 7); g.fill();
+    if (!(blink && k.mood !== 'scared')) { g.fillStyle = '#2b3a55'; g.beginPath(); g.arc(ex + Math.cos(L) * er * 0.45, ey + Math.sin(L) * er * 0.45, er * 0.55, 0, 7); g.fill(); }
+  }
+  g.strokeStyle = '#2b3a55'; g.lineWidth = 2.2; g.lineCap = 'round'; g.beginPath();
+  if (k.mood === 'scared' || k.mood === 'held') { g.fillStyle = '#2b3a55'; g.ellipse(0, r * 0.38, r * 0.13, r * 0.17, 0, 0, 7); g.fill(); }
+  else if (k.mood === 'happy') { g.fillStyle = '#ff6b8a'; g.arc(0, r * 0.22, r * 0.24, 0, Math.PI); g.fill(); }
+  else { g.arc(0, r * 0.2, r * 0.18, 0.15 * Math.PI, 0.85 * Math.PI); g.stroke(); }
+  g.fillStyle = '#ff6b8a55'; for (const s2 of [-1, 1]) { g.beginPath(); g.arc(s2 * r * 0.62, r * 0.18, r * 0.13, 0, 7); g.fill(); }
+  g.restore();
+  if (k.mood === 'scared' && t % 30 < 15) emojiAt('💦', x + face * -r, y - r * 1.2, r * 0.9);
+}
+function drawFx() { for (const f of fx) { g.globalAlpha = Math.min(1, f.life / 20); emojiAt(f.e, f.x, f.y, 22 * S + 12); } g.globalAlpha = 1; }
+
+/* shake the phone: wind (or the station's own shake) */
+let lastShake = 0, motionAsked = false;
+function askMotion() { if (motionAsked) return; motionAsked = true; try { if (window.DeviceMotionEvent && typeof DeviceMotionEvent.requestPermission === 'function') DeviceMotionEvent.requestPermission().catch(() => {}); } catch {} }
+window.addEventListener('devicemotion', (e) => {
+  const a = e.accelerationIncludingGravity || e.acceleration; if (!a || !scene || !engine) return;
+  const mag = Math.hypot(a.x || 0, a.y || 0, a.z || 0); const now = performance.now();
+  if (mag > 22 && now - lastShake > 900) { lastShake = now; shakeWorld(Math.sign(a.x || 1)); }
+});
+function shakeWorld(dir = 1) {
+  if (scene.shake) { scene.shake(); return; }
+  for (const b of Composite.allBodies(engine.world)) if (!b.isStatic) Body.setVelocity(b, { x: b.velocity.x + dir * rand(3, 6) * (S + 0.3) / Math.sqrt(Math.max(0.3, b.mass)), y: b.velocity.y - rand(1, 3) });
+  blip(160, 0.6, 'sawtooth', 0.05, 0.5); critterReact('wow', { x: W / 2, y: 0 });
+  for (let i = 0; i < 6; i++) fx.push({ e: '🍃', x: rand(0, W), y: rand(H * 0.2, H * 0.7), vy: rand(-0.5, 0.5), life: 60 });
 }
 
 const STATIONS = [

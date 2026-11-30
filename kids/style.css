@@ -108,3 +108,7 @@ h1 span{color:var(--sun)}
 #hub.again .island .land,#hub.again .island .sea,#hub.again .st{animation-duration:.01s;animation-delay:0s!important}
 .st,.tool,.round{touch-action:manipulation}
 #play{touch-action:none}
+
+/* leave room for the floating home planet (bottom-right) */
+.tools{padding-right:max(84px,calc(env(safe-area-inset-right) + 80px));padding-left:max(84px,calc(env(safe-area-inset-left) + 80px))}
+@media (max-width:560px){.tools{padding-left:10px}}
