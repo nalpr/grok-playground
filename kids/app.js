@@ -242,7 +242,7 @@ function startStation(id) {
   history.replaceState(null, '', '#' + id);
   requestAnimationFrame(() => {
     sizeCanvas(); palI = 0; progress = new Set(); noticeShown = false;
-    engine = Engine.create({ enableSleeping: false }); engine.positionIterations = 8; engine.velocityIterations = 6;
+    engine = Engine.create({ enableSleeping: false });
     mc = MouseConstraint.create(engine, { mouse, constraint: { stiffness: 0.25, damping: 0.1, render: { visible: false } } });
     mc.collisionFilter.mask = 0x0001;
     Composite.add(engine.world, mc);
@@ -398,9 +398,9 @@ const rampState = { slope: 24 };
 function makeRamps(api) {
   walls();
   const SURF = [
-    { k: 'ice', e: '🧊', fill: '#cdf3ff', friction: 0.001, fs: 0.5, line: '#9fe0f7' },
-    { k: 'grass', e: '🌱', fill: '#8fdc7a', friction: 0.07, fs: 0.5, line: '#6fbf5b' },
-    { k: 'sand', e: '🏖️', fill: '#f3cf86', friction: 0.5, fs: 0.5, line: '#d9ad5c' },
+    { k: 'ice', e: '🧊', fill: '#cdf3ff', mu: 0.02, friction: 0.001, fs: 0, line: '#9fe0f7' },
+    { k: 'grass', e: '🌱', fill: '#8fdc7a', mu: 0.4, friction: 0.001, fs: 0, line: '#6fbf5b' },
+    { k: 'sand', e: '🏖️', fill: '#f3cf86', mu: 0.75, friction: 0.001, fs: 0, line: '#d9ad5c' },
   ];
   const laneH = H / 3, lanes = [];
   const ang = (rampState.slope * Math.PI) / 180;
@@ -413,15 +413,15 @@ function makeRamps(api) {
     const ramp = Bodies.rectangle((P0.x + P1.x) / 2 - nx * th / 2, (P0.y + P1.y) / 2 - ny * th / 2, len + 4, th, { isStatic: true, angle: ang, friction: s.friction, frictionStatic: s.fs, plugin: { hidden: true } });
     const floor = Bodies.rectangle((P1.x - 3 + W) / 2, P1.y + th / 2, W - P1.x + 6, th, { isStatic: true, friction: s.friction, frictionStatic: s.fs, plugin: { hidden: true } });
     const bs = Math.min(46 * S + 10, laneH * 0.26), d = bs * 0.9;
-    const start = { x: P0.x + Math.cos(ang) * d + nx * (bs / 2 + 1), y: P0.y + Math.sin(ang) * d + ny * (bs / 2 + 1) };
-    const blk = Bodies.rectangle(start.x, start.y, bs, bs, { angle: ang, chamfer: { radius: bs * 0.2 }, friction: 1, frictionAir: 0.0, restitution: 0.1, plugin: { fill: ['#ff8fab', '#ffb86b', '#b79cff'][i], face: true } });
-    add(ramp, floor, blk); lanes.push({ s, P0, P1, top, th, blk, start, ramp, floor });
+    const start = { x: P0.x + Math.cos(ang) * d + nx * (bs / 2 + 12), y: P0.y + Math.sin(ang) * d + ny * (bs / 2 + 12) };
+    const blk = Bodies.rectangle(start.x, start.y, bs, bs, { angle: ang, chamfer: { radius: bs * 0.2 }, friction: 0.001, frictionStatic: 0, frictionAir: 0.0, restitution: 0.1, plugin: { fill: ['#ff8fab', '#ffb86b', '#b79cff'][i], face: true } });
+    ramp.friction = floor.friction = s.friction; ramp.frictionStatic = floor.frictionStatic = s.fs; add(ramp, floor, blk); lanes.push({ s, P0, P1, top, th, blk, start, ramp, floor });
   });
   let held = true, still = 0, runs = 0, medals = null, tick = 0;
-  function reset() { held = true; medals = null; for (const L of lanes) hold(L.blk, L.start.x, L.start.y, ang); }
+  function reset() { held = true; medals = null; for (const L of lanes) { L.stuck = null; } for (const L of lanes) hold(L.blk, L.start.x, L.start.y, ang); }
   function go() {
     if (!held) { reset(); setTimeout(go, 300); return; }
-    held = false; still = 0; tick = 0; blip(400, 0.5, 'triangle', 0.08, 2); say('Wheee! Ready, set, slide!');
+    held = false; still = 0; tick = 0; const v0 = 5 * S + 3; for (const L of lanes) Body.setVelocity(L.blk, { x: Math.cos(ang) * v0, y: Math.sin(ang) * v0 }); blip(400, 0.5, 'triangle', 0.08, 2); say('Wheee! Ready, set, slide!');
   }
   function reslope(d) { rampState.slope = Math.max(12, Math.min(40, rampState.slope + d)); startStation('ramps'); }
   return {
@@ -430,6 +430,16 @@ function makeRamps(api) {
     update() {
       tick++;
       if (held) { for (const L of lanes) hold(L.blk, L.start.x, L.start.y, ang); return; }
+      // Matter's friction is not Coulomb-like, so surface grip is applied by hand (kinetic + static).
+      for (const L of lanes) {
+        const b = L.blk, onRamp = b.position.x < L.P1.x, th = onRamp ? ang : 0, sp = b.speed;
+        const touching = Query.collides(b, [L.ramp, L.floor]).length > 0;
+        if (!touching) { L.stuck = null; continue; }
+        const dec = L.s.mu * 0.277 * Math.cos(th);
+        if (L.stuck) { Body.setPosition(b, L.stuck); Body.setVelocity(b, { x: 0, y: 0 }); Body.setAngularVelocity(b, 0); continue; }
+        if (sp <= dec * 1.2 && (!onRamp || L.s.mu > Math.tan(th))) { L.stuck = { x: b.position.x, y: b.position.y }; Body.setVelocity(b, { x: 0, y: 0 }); continue; }
+        const k = Math.max(0, sp - dec) / (sp || 1); Body.setVelocity(b, { x: b.velocity.x * k, y: b.velocity.y * k });
+      }
       const moving = lanes.some((L) => Math.hypot(L.blk.velocity.x, L.blk.velocity.y) > 0.08);
       still = moving ? 0 : still + 1;
       if (!medals && (still > 40 || tick > 600) && tick > 40) {
@@ -719,5 +729,5 @@ function renderHub() {
 renderHub();
 $('hubBubble').addEventListener('click', () => speak($('hubBubble').textContent));
 const start = location.hash.slice(1); if (STATIONS.some((s) => s.id === start)) startStation(start);
-window.__wonder = { startStation, stickers: () => stickers, engine: () => engine };
+window.__wonder = { startStation, stickers: () => stickers, engine: () => engine, get scene() { return scene; } };
 })();
