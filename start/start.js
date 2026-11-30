@@ -115,48 +115,110 @@ $home.onclick = home;
 $sound.onclick = () => { muted = !muted; localStorage.setItem('gp-muted', muted ? '1' : '0'); audio(); if (master) master.gain.value = muted ? 0 : .32; $sound.classList.toggle('off', muted); if (!muted) chime(4); };
 addEventListener('pageshow', e => { if (e.persisted) { fly = null; tween = null; cam.x = cam.y = 0; cam.s = FIT; phase = 'world'; try { visited = JSON.parse(localStorage.getItem('gp-visited') || '[]'); } catch (_) {} } });
 
+// ---------- life (creatures, weather, day/night) ----------
+const rot = (x, y, a) => { const c = Math.cos(a), s = Math.sin(a); return [x * c - y * s, x * s + y * c]; };
+const toW = (fx, fy) => rot(fx, fy, spin), toF = (wx, wy) => rot(wx, wy, -spin);
+const BOATS = ['#ff5d5d', '#ffd166', '#ffffff'].map((c, i) => { const a = i * TAU / 3, r = .3 + i * .045; return { x: Math.cos(a) * r, y: Math.sin(a) * r, vx: 0, vy: 0, free: 0, drag: false, c, sp: .16 + i * .05, r, h: 0 }; });
+const WHALES = [{ a: 0, r: .945, sp: .07, spout: 2, c: '#4f63d8', s: 1 }, { a: 2.6, r: .945, sp: .055, spout: 4.5, c: '#7b5bd6', s: .8 }, { a: 4.4, r: .36, sp: -.09, spout: 6, c: '#3f8bd6', s: .65 }];
+const BIRDS = Array.from({ length: 5 }, (_, i) => ({ from: i, to: (i + 3) % 8, t: i * .19, dur: 4 + i * .6, flap: i, scat: 0, sx: 0, sy: 0 }));
+const CLOUDS = Array.from({ length: 4 }, (_, i) => ({ a: i * TAU / 4 + .4, r: .5 + .45 * (i % 2), sp: .025 + .008 * i, s: .15 + .04 * (i % 3), rain: 0, sx: 0, sy: 0, rp: 0 }));
+const FLIES = Array.from({ length: 22 }, () => ({ a: rnd() * TAU, r: .2 + rnd() * .75, p: rnd() * TAU }));
+let jumps = [], whirls = [], drops = [], hearts = [], dayAng = 0, dayTarget = null, night = 0, wave = 0, wakeT = -9;
+function noise(dur = .6, vol = .2, freq = 1200, q = .7, delay = 0) {
+  if (!AC || muted) return; const t = AC.currentTime + delay, n = Math.floor(AC.sampleRate * dur), buf = AC.createBuffer(1, n, AC.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
+  const src = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain(); src.buffer = buf; f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = q; g.gain.value = vol;
+  src.connect(f); f.connect(g); g.connect(master); src.start(t);
+}
+const chirp = () => { tone(2600, .07, 'sine', .18, 3400); tone(2900, .08, 'sine', .15, 3800, .1); };
+const splash = (v = .25) => noise(.5, v, 900, .6);
+function whaleJump(fx, fy) { jumps.push({ fx, fy, t: 0 }); buzz([20, 60, 30]); tone(160, .9, 'sine', .4, 80); tone(320, .6, 'triangle', .12, 200, .1); splash(.2); }
+function whirlpool(fx, fy) { whirls.push({ fx, fy, t: 0 }); buzz([10, 20, 10, 20, 30]); tone(900, 1.6, 'sine', .25, 120); noise(1.4, .12, 500, 2); }
+function spray(x, y, n = 10, c = '#e8f7ff') { for (let i = 0; i < n; i++) burst.push({ x, y, vx: (rnd() - .5) * 120, vy: -150 - rnd() * 160, life: .9, c, r: 1.5 + rnd() * 2.5, g: 1 }); }
+function toggleDay() { const tgt = night > .5 ? Math.round(dayAng / TAU) * TAU : Math.round((dayAng - Math.PI) / TAU) * TAU + Math.PI; dayTarget = tgt; buzz(12); night > .5 ? [0, 4, 7, 12].forEach((k, i) => chime(k, .25, i * .1)) : [12, 7, 4, 0].forEach((k, i) => tone(hz(k) / 2, .8, 'sine', .25, 0, i * .15)); }
+function sunMoonPos() { const [cx, cy] = w2s(0, 0), a = -2.2 + dayAng, r = cam.s * 1.3; return [[cx + Math.cos(a) * r, cy + Math.sin(a) * r], [cx - Math.cos(a) * r, cy - Math.sin(a) * r]]; }
+
 // ---------- input ----------
 const P = new Map(); let mode = 'none', pinch = null, lastAng = 0, downT = 0, downX = 0, downY = 0, lastTap = { t: -9, x: 0, y: 0 };
-['gesturestart', 'gesturechange', 'dblclick'].forEach(ev => document.addEventListener(ev, e => e.preventDefault(), { passive: false }));
+let lpTimer = 0, path = [], grabBoat = null, rub = { lx: 0, dir: 0, n: 0, t: 0 };
+['gesturestart', 'gesturechange', 'dblclick', 'contextmenu'].forEach(ev => document.addEventListener(ev, e => e.preventDefault(), { passive: false }));
 document.addEventListener('touchmove', e => { if (e.target === cv) e.preventDefault(); }, { passive: false });
 const pang = (x, y) => { const [cx, cy] = w2s(0, 0); return Math.atan2(y - cy, x - cx); };
+const live = () => phase === 'world' || phase === 'reveal';
+function hitBoat(x, y) { for (const b of BOATS) { const [wx, wy] = toW(b.x, b.y), [sx, sy] = w2s(wx, wy); if (Math.hypot(x - sx, y - sy) < Math.max(26, cam.s * .07)) return b; } return null; }
+function hitBird(x, y) { return BIRDS.find(b => Math.hypot(x - b.sx, y - b.sy) < Math.max(24, cam.s * .06)); }
+function onOcean(x, y) { const [cx, cy] = w2s(0, 0), d = Math.hypot(x - cx, y - cy); return d < cam.s * .99 && d > cam.s * .2 && !hitIsland(x, y, 1.05); }
 cv.addEventListener('pointerdown', e => {
   audio(); cv.setPointerCapture(e.pointerId); idle = 0;
   P.set(e.pointerId, { x: e.clientX, y: e.clientY });
-  if (fly) return;
+  if (fly) return; clearTimeout(lpTimer);
   if (P.size === 2) {
-    const [a, b] = [...P.values()]; tween = null;
-    pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, s: cam.s, w: s2w((a.x + b.x) / 2, (a.y + b.y) / 2) }; mode = 'pinch';
-  } else if (P.size === 1) { mode = 'tap'; downT = now; downX = e.clientX; downY = e.clientY; lastAng = pang(e.clientX, e.clientY); spinV = 0; }
+    const [a, b] = [...P.values()]; tween = null; if (grabBoat) { grabBoat.drag = false; grabBoat.free = 1; grabBoat = null; }
+    pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, s: cam.s, w: s2w((a.x + b.x) / 2, (a.y + b.y) / 2), ang: Math.atan2(b.y - a.y, b.x - a.x), tw: 0, twisting: false }; mode = 'pinch';
+  } else if (P.size === 1) {
+    const x = e.clientX, y = e.clientY; downT = now; downX = x; downY = y; spinV = 0; path = [[x, y]];
+    if (!live()) { mode = 'tap'; return; }
+    const bird = hitBird(x, y); if (bird) { bird.scat = 1; chirp(); buzz(6); mode = 'none'; return; }
+    const boat = hitBoat(x, y); if (boat) { grabBoat = boat; boat.drag = true; boat.vx = boat.vy = 0; mode = 'boat'; tone(500, .1, 'triangle', .2); buzz(8); return; }
+    const [sun, moon] = sunMoonPos(); if (Math.hypot(x - sun[0], y - sun[1]) < Math.max(34, cam.s * .13) || Math.hypot(x - moon[0], y - moon[1]) < Math.max(34, cam.s * .11)) { toggleDay(); mode = 'none'; return; }
+    const [cx, cy] = w2s(0, 0); if (Math.hypot(x - cx, y - cy) < cam.s * .2) { mode = 'core'; rub = { lx: x, dir: 0, n: 0, t: now }; return; }
+    mode = 'tap'; lastAng = pang(x, y);
+    if (onOcean(x, y)) lpTimer = setTimeout(() => { if (mode === 'tap' && P.size === 1) { mode = 'none'; const w = s2w(downX, downY); whaleJump(...toF(w[0], w[1])); } }, 480);
+  }
 });
+let boatVel = [0, 0], boatLast = [0, 0, 0];
 cv.addEventListener('pointermove', e => {
   const p = P.get(e.pointerId); if (!p) return; p.x = e.clientX; p.y = e.clientY;
   if (fly || phase === 'seed' || phase === 'burst') return;
   if (mode === 'pinch' && P.size >= 2) {
     const [a, b] = [...P.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y);
+    const ang = Math.atan2(b.y - a.y, b.x - a.x); let da = ang - pinch.ang; da = Math.atan2(Math.sin(da), Math.cos(da)); pinch.ang = ang; pinch.tw += da;
+    if (Math.abs(pinch.tw) > .25) { if (!pinch.twisting) { pinch.twisting = true; buzz(10); } dayAng += da * 1.4; dayTarget = null; }
+    if (pinch.twisting && Math.abs(d / pinch.d - 1) < .25) return;
     const ns = clamp(pinch.s * d / pinch.d, FIT * .55, FIT * 6); const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
     pinch.mx = mx; pinch.my = my; cam.s = ns; cam.x = pinch.w[0] - (mx - W / 2) / ns; cam.y = pinch.w[1] - (my - H / 2) / ns; clampCam();
+  } else if (mode === 'boat' && grabBoat) {
+    const w = s2w(e.clientX, e.clientY), [fx, fy] = toF(w[0], w[1]); const l = Math.hypot(fx, fy), k = l > .95 ? .95 / l : 1;
+    const dt = Math.max(.008, now - boatLast[2]); boatVel = [(fx * k - grabBoat.x) / dt, (fy * k - grabBoat.y) / dt]; boatLast[2] = now;
+    grabBoat.x = fx * k; grabBoat.y = fy * k;
+  } else if (mode === 'core') {
+    const dx = e.clientX - rub.lx; if (Math.abs(dx) > 5) { const dir = Math.sign(dx); if (dir !== rub.dir) { rub.n++; rub.dir = dir; } rub.lx = e.clientX; }
+    if (rub.n >= 4) { rub.n = 0; giggle(); wakeT = now; for (let i = 0; i < 6; i++) hearts.push({ x: e.clientX, y: e.clientY, vx: (rnd() - .5) * 120, vy: -80 - rnd() * 120, t: 0 }); }
   } else if (mode === 'tap' || mode === 'spin') {
-    if (mode === 'tap' && Math.hypot(e.clientX - downX, e.clientY - downY) > 10) mode = 'spin';
+    if (mode === 'tap' && Math.hypot(e.clientX - downX, e.clientY - downY) > 10) { mode = 'spin'; clearTimeout(lpTimer); }
     if (mode === 'spin') {
+      path.push([e.clientX, e.clientY]);
       const a = pang(e.clientX, e.clientY); let d = a - lastAng; d = Math.atan2(Math.sin(d), Math.cos(d)); lastAng = a;
-      spin += d; spinV = d * 60; if (!spun) { spun = true; } if (Math.abs(d) > .02) buzz(2);
+      spin += d; spinV = d * 60; spun = true; if (Math.abs(d) > .02) buzz(2);
     }
   }
 });
 function clampCam() { const r = 1.05; const l = Math.hypot(cam.x, cam.y); if (l > r) { cam.x *= r / l; cam.y *= r / l; } }
+function circleGesture() {
+  if (path.length < 12) return null; let turn = 0, len = 0, sx = 0, sy = 0;
+  for (let i = 2; i < path.length; i++) { const a1 = Math.atan2(path[i - 1][1] - path[i - 2][1], path[i - 1][0] - path[i - 2][0]), a2 = Math.atan2(path[i][1] - path[i - 1][1], path[i][0] - path[i - 1][0]); let d = a2 - a1; d = Math.atan2(Math.sin(d), Math.cos(d)); turn += d; len += Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]); }
+  path.forEach(q => { sx += q[0]; sy += q[1]; }); sx /= path.length; sy /= path.length;
+  const [cx, cy] = w2s(0, 0); if (Math.abs(turn) > 4.6 && len > 120 && Math.hypot(sx - cx, sy - cy) > cam.s * .15) return [sx, sy];
+  return null;
+}
 function up(e) {
-  if (!P.has(e.pointerId)) return; P.delete(e.pointerId);
+  if (!P.has(e.pointerId)) return; P.delete(e.pointerId); clearTimeout(lpTimer);
   if (fly) return;
   if (mode === 'pinch') {
     if (P.size < 2) {
-      mode = 'none';
-      if (cam.s > FIT * 2.3) { const s = hitIsland(W / 2, H / 2, 1.6) || (pinch.mx != null && hitIsland(pinch.mx, pinch.my, 1.8)); if (s) return enter(s); }
+      const tw = pinch.twisting; mode = 'none';
+      if (!tw && cam.s > FIT * 2.3) { const s = hitIsland(W / 2, H / 2, 1.6) || (pinch.mx != null && hitIsland(pinch.mx, pinch.my, 1.8)); if (s) return enter(s); }
       if (cam.s < FIT * 1.25) tweenTo(0, 0, FIT, .6);
-      if (phase === 'reveal') { phase = 'world'; }
+      if (phase === 'reveal') phase = 'world';
     }
     return;
   }
+  if (mode === 'boat' && grabBoat) {
+    const sp = Math.hypot(...boatVel), k = sp > 3 ? 3 / sp : 1; grabBoat.vx = boatVel[0] * k; grabBoat.vy = boatVel[1] * k; grabBoat.drag = false; grabBoat.free = 3; grabBoat = null;
+    if (sp > .4) { noise(.35, .18, 1800, 1); buzz(12); } mode = 'none'; return;
+  }
+  if (mode === 'core') { if (now - downT < .4 && rub.n < 2) { giggle(); wakeT = now; } mode = 'none'; return; }
+  if (mode === 'spin') { const c = circleGesture(); if (c) { spinV = 0; const w = s2w(c[0], c[1]); whirlpool(...toF(w[0], w[1])); } }
   if (mode === 'tap' && now - downT < .5) tap(e.clientX, e.clientY);
   mode = 'none';
 }
@@ -169,24 +231,137 @@ cv.addEventListener('wheel', e => {
 }, { passive: false });
 let wheelT = 0;
 function hitIsland(x, y, k = 1.15) { let best = null, bd = 1e9; ISL.forEach(s => { const d = Math.hypot(x - s.sx, y - s.sy); if (d < s.rp * k && d < bd && s.pop > .5) { bd = d; best = s; } }); return best; }
+function hitCloud(x, y) { return CLOUDS.find(c => Math.abs(x - c.sx) < c.rp * 1.3 && Math.abs(y - c.sy) < c.rp * .7); }
 function tap(x, y) {
   if (phase === 'seed') { const d = Math.hypot(x - W / 2, y - H / 2); if (d < 140) doBurst(); else { ripples.push({ x, y, t: 0 }); tone(hz(0), .3, 'sine', .2); } return; }
   if (phase === 'burst') return;
   const dbl = now - lastTap.t < .42 && Math.hypot(x - lastTap.x, y - lastTap.y) < 40; lastTap = { t: now, x, y };
-  const s = hitIsland(x, y);
+  const s = hitIsland(x, y), cl = hitCloud(x, y);
+  if (cl && (!s || Math.hypot(x - cl.sx, y - cl.sy) / cl.rp < Math.hypot(x - s.sx, y - s.sy) / s.rp)) { cl.rain = 3.2; noise(2.6, .1, 3000, .4); buzz([5, 30, 5, 30, 5]); return; }
   ripples.push({ x, y, t: 0, c: s ? s.land : '#fff' });
   if (s) {
-    buzz(10);
+    buzz(10); s.hi = 1.5;
     if (!s.awake) { s.wig = 1; snore(); return; }
     if (dbl || now - s.tapT < 2.6) { enter(s); return; }
     s.tapT = now; s.wig = 1; langSound(s); return;
   }
-  const [cx, cy] = w2s(0, 0);
-  if (Math.hypot(x - cx, y - cy) < .2 * cam.s) { giggle(); return; }
+  if (onOcean(x, y)) { spray(x, y, 6); tone(hz(SCALE[(Math.random() * 5) | 0] + 12), .4, 'sine', .2); splash(.08); return; }
   if (dbl) { const w = s2w(x, y); tweenTo(w[0] * .6, w[1] * .6, cam.s * 1.8, .5); return; }
   tone(hz(SCALE[(Math.random() * 5) | 0] + 12), .4, 'sine', .2);
 }
 let giggleT = -9; function giggle() { giggleT = now; buzz([10, 30, 10]); [12, 16, 19, 16, 12].forEach((k, i) => tone(hz(k), .12, 'triangle', .3, 0, i * .07)); }
+
+// ---------- life update + draw ----------
+function updateLife(dt) {
+  if (dayTarget != null) { dayAng = lerp(dayAng, dayTarget, Math.min(1, dt * 3)); if (Math.abs(dayAng - dayTarget) < .01) dayTarget = null; }
+  night = lerp(night, (1 - Math.cos(dayAng)) / 2, Math.min(1, dt * 4));
+  wave = lerp(wave, clamp(Math.abs(spinV) / 1.2, 0, 1), Math.min(1, dt * 3));
+  BOATS.forEach(b => {
+    if (b.drag) return;
+    const l = Math.hypot(b.x, b.y) || 1;
+    if (b.free > 0) { b.free -= dt; b.vx *= Math.pow(.35, dt); b.vy *= Math.pow(.35, dt); }
+    else { const tx = -b.y / l * b.sp + b.x / l * (b.r - l) * 2.5, ty = b.x / l * b.sp + b.y / l * (b.r - l) * 2.5; b.vx = lerp(b.vx, tx, Math.min(1, dt * 1.5)); b.vy = lerp(b.vy, ty, Math.min(1, dt * 1.5)); }
+    whirls.forEach(w => { const dx = w.fx - b.x, dy = w.fy - b.y, d = Math.hypot(dx, dy); if (d < .4 && w.t < 4.5) { const f = (1 - d / .4) * 2.2; b.vx += (dx / d * .6 - dy / d * 1.4) * f * dt; b.vy += (dy / d * .6 + dx / d * 1.4) * f * dt; } });
+    b.x += b.vx * dt; b.y += b.vy * dt;
+    const l2 = Math.hypot(b.x, b.y); if (l2 > .96) { const nx = b.x / l2, ny = b.y / l2, dot = b.vx * nx + b.vy * ny; b.vx -= 2 * dot * nx; b.vy -= 2 * dot * ny; b.x = nx * .96; b.y = ny * .96; if (Math.abs(dot) > .3) { splash(.1); buzz(6); } }
+    if (l2 < .2) { b.x *= .2 / l2; b.y *= .2 / l2; }
+    if (Math.hypot(b.vx, b.vy) > .02) b.h = Math.atan2(b.vy, b.vx);
+  });
+  WHALES.forEach(w => { w.a += w.sp * dt / w.r; w.spout -= dt; if (w.spout < 0) { w.spout = 4 + rnd() * 4; const [x, y] = w2s(...toW(Math.cos(w.a) * w.r, Math.sin(w.a) * w.r)); if (x > 0 && x < W && y > 0 && y < H) spray(x, y - 4, 9); } });
+  BIRDS.forEach(b => { b.t += dt / b.dur * (1 + b.scat * 2); b.flap += dt * (9 + b.scat * 14); b.scat = Math.max(0, b.scat - dt * .5); if (b.t >= 1) { b.t = 0; b.from = b.to; b.to = (b.to + 2 + ((rnd() * 5) | 0)) % 8; ISL[b.from].hi = 1.2; } });
+  CLOUDS.forEach(c => { c.a += c.sp * dt; if (c.rain > 0) { c.rain -= dt; if (rnd() < dt * 40) drops.push({ x: c.sx + (rnd() - .5) * c.rp * 1.8, y: c.sy + c.rp * .2, vy: 260 + rnd() * 120, ty: c.sy + c.rp * (1.2 + rnd() * .8) });
+      ISL.forEach(s => { if (Math.hypot(s.sx - c.sx, s.sy - c.sy - c.rp) < s.rp * 1.3) { s.wet = 1; s.hi = Math.max(s.hi || 0, .6); } }); } });
+  ISL.forEach(s => { s.hi = Math.max(0, (s.hi || 0) - dt); s.wet = Math.max(0, (s.wet || 0) - dt * .25); });
+  jumps = jumps.filter(j => (j.t += dt) < 1.5); whirls = whirls.filter(w => (w.t += dt) < 5.5);
+  drops = drops.filter(d => (d.y += d.vy * dt) < d.ty); hearts = hearts.filter(h => { h.t += dt; h.x += h.vx * dt; h.y += h.vy * dt; return h.t < 1.2; });
+}
+function drawBoat(b) {
+  const [wx, wy] = toW(b.x, b.y), [x, y] = w2s(wx, wy), u = cam.s * .045;
+  if (x < -50 || x > W + 50 || y < -50 || y > H + 50) return;
+  ctx.save(); ctx.translate(x, y); const bob = Math.sin(now * 4 + b.r * 20) * .08;
+  ctx.strokeStyle = 'rgba(255,255,255,.5)'; ctx.lineWidth = Math.max(1.5, u * .15); const sp = Math.hypot(b.vx, b.vy);
+  if (sp > .05) { ctx.beginPath(); const ha = b.h + spin; ctx.moveTo(-Math.cos(ha) * u * 1.2, -Math.sin(ha) * u * 1.2); ctx.lineTo(-Math.cos(ha) * u * (1.5 + sp * 3), -Math.sin(ha) * u * (1.5 + sp * 3)); ctx.stroke(); }
+  ctx.rotate(bob + (b.drag ? Math.sin(now * 20) * .15 : 0));
+  ctx.fillStyle = '#8a4b22'; ctx.beginPath(); ctx.moveTo(-u * 1.1, 0); ctx.lineTo(u * 1.1, 0); ctx.lineTo(u * .7, u * .55); ctx.lineTo(-u * .7, u * .55); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#5a3018'; ctx.fillRect(-u * .06, -u * 1.3, u * .12, u * 1.3);
+  ctx.fillStyle = b.c; ctx.beginPath(); ctx.moveTo(u * .08, -u * 1.25); ctx.lineTo(u * .9, -u * .15); ctx.lineTo(u * .08, -u * .15); ctx.fill();
+  ctx.restore();
+}
+function drawWhale(x, y, ang, u, c, k) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(ang);
+  ctx.fillStyle = c; ctx.beginPath(); ctx.ellipse(0, 0, u * 1.2, u * .62, 0, 0, TAU); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(-u * 1, 0); ctx.lineTo(-u * 1.8, -u * .5 + Math.sin(now * 5) * u * .15); ctx.lineTo(-u * 1.75, u * .45 + Math.sin(now * 5) * u * .15); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,.75)'; ctx.beginPath(); ctx.ellipse(u * .2, u * .3, u * .7, u * .2, 0, 0, Math.PI); ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(u * .65, -u * .12, u * .16, 0, TAU); ctx.fill(); ctx.fillStyle = '#1b1145'; ctx.beginPath(); ctx.arc(u * .69, -u * .12, u * .08 * k, 0, TAU); ctx.fill();
+  ctx.restore();
+}
+function drawSea() {
+  whirls.forEach(w => {
+    const [x, y] = w2s(...toW(w.fx, w.fy)), a = Math.min(1, w.t * 2) * Math.min(1, (5.5 - w.t)), R = cam.s * .22;
+    ctx.save(); ctx.translate(x, y); ctx.rotate(-w.t * 4); ctx.globalAlpha = a; ctx.strokeStyle = '#d8f3ff'; ctx.lineWidth = Math.max(2, cam.s * .012);
+    for (let k = 0; k < 3; k++) { ctx.beginPath(); for (let i = 0; i < 30; i++) { const t = i / 30, r = R * (1 - t), an = k * TAU / 3 + t * 5; i ? ctx.lineTo(Math.cos(an) * r, Math.sin(an) * r) : ctx.moveTo(Math.cos(an) * r, Math.sin(an) * r); } ctx.stroke(); }
+    ctx.fillStyle = 'rgba(10,40,120,.5)'; ctx.beginPath(); ctx.arc(0, 0, R * .18, 0, TAU); ctx.fill(); ctx.restore(); ctx.globalAlpha = 1;
+  });
+  WHALES.forEach(w => { const fx = Math.cos(w.a) * w.r, fy = Math.sin(w.a) * w.r, [x, y] = w2s(...toW(fx, fy)); if (x < -60 || x > W + 60 || y < -60 || y > H + 60) return; drawWhale(x, y, w.a + spin + Math.PI / 2 * Math.sign(w.sp), cam.s * .035 * w.s, w.c, 1); });
+  BOATS.forEach(drawBoat);
+}
+function drawAir() {
+  jumps.forEach(j => {
+    const [x, y] = w2s(...toW(j.fx, j.fy)), k = j.t / 1.5, h = Math.sin(Math.PI * k) * cam.s * .35;
+    if (j.t < .05 || (k > .97 && !j.sp)) { spray(x, y, 14); if (k > .97) { j.sp = 1; splash(.25); buzz(20); } }
+    ctx.globalAlpha = .4; ctx.fillStyle = '#123a8a'; ctx.beginPath(); ctx.ellipse(x, y, cam.s * .06, cam.s * .025, 0, 0, TAU); ctx.fill(); ctx.globalAlpha = 1;
+    drawWhale(x + (k - .5) * cam.s * .2, y - h, -1 + k * 2, cam.s * .06, '#4f63d8', 1);
+  });
+  // clouds
+  CLOUDS.forEach(c => {
+    const wx = Math.cos(c.a) * c.r, wy = Math.sin(c.a) * c.r; [c.sx, c.sy] = w2s(wx, wy - .05); c.rp = c.s * cam.s;
+    if (c.sx < -c.rp * 2 || c.sx > W + c.rp * 2 || c.sy < -c.rp * 2 || c.sy > H + c.rp * 2) return;
+    const u = c.rp, dark = c.rain > 0 ? .35 : 0; ctx.fillStyle = 'rgba(0,20,60,.12)'; ctx.beginPath(); ctx.ellipse(c.sx, c.sy + u * 1.1, u * 1.1, u * .3, 0, 0, TAU); ctx.fill();
+    const sq = c.rain > 0 ? Math.sin(now * 12) * .04 : 0;
+    ctx.fillStyle = `rgba(${255 - dark * 120},${255 - dark * 100},${255 - dark * 60},${.92 - night * .3})`;
+    ctx.beginPath(); [[-.6, .1, .45], [0, -.15, .6], [.6, .1, .45], [0, .2, .5]].forEach(([dx, dy, r]) => { ctx.moveTo(c.sx + dx * u + r * u * (1 + sq), c.sy + dy * u); ctx.arc(c.sx + dx * u, c.sy + dy * u, r * u * (1 + sq), 0, TAU); }); ctx.fill();
+    ctx.fillStyle = 'rgba(60,60,110,.7)'; const ey = c.sy - u * .05; ctx.beginPath(); ctx.arc(c.sx - u * .2, ey, u * .06, 0, TAU); ctx.arc(c.sx + u * .2, ey, u * .06, 0, TAU); ctx.fill();
+  });
+  ctx.strokeStyle = 'rgba(170,215,255,.9)'; ctx.lineWidth = 2; ctx.lineCap = 'round'; ctx.beginPath(); drops.forEach(d => { ctx.moveTo(d.x, d.y); ctx.lineTo(d.x, d.y + 8); }); ctx.stroke();
+  // birds
+  BIRDS.forEach(b => {
+    const A = ISL[b.from], B = ISL[b.to], t = ease(b.t), mx = (A.x + B.x) / 2, my = (A.y + B.y) / 2, px = -(B.y - A.y) * .35, py = (B.x - A.x) * .35;
+    const x = (1 - t) * (1 - t) * A.x + 2 * (1 - t) * t * (mx + px) + t * t * B.x, y = (1 - t) * (1 - t) * A.y + 2 * (1 - t) * t * (my + py) + t * t * B.y;
+    let [sx, sy] = w2s(x, y); sy -= Math.sin(Math.PI * b.t) * cam.s * .12 + (b.scat ? Math.sin(now * 30) * 6 : 0); b.sx = sx; b.sy = sy;
+    const u = Math.max(6, cam.s * .03), f = Math.sin(b.flap) * .7;
+    ctx.strokeStyle = night > .5 ? '#ffe9a8' : '#fff'; ctx.lineWidth = Math.max(2, u * .28);
+    ctx.beginPath(); ctx.moveTo(sx - u, sy - u * f); ctx.quadraticCurveTo(sx - u * .4, sy - u * .3, sx, sy); ctx.quadraticCurveTo(sx + u * .4, sy - u * .3, sx + u, sy - u * f); ctx.stroke();
+  });
+  hearts.forEach(h => { ctx.globalAlpha = 1 - h.t / 1.2; drawHeart(h.x, h.y, 8 + h.t * 6); }); ctx.globalAlpha = 1;
+}
+function drawHeart(x, y, r) { ctx.fillStyle = '#ff6fa5'; ctx.beginPath(); ctx.moveTo(x, y + r * .9); ctx.bezierCurveTo(x - r * 1.6, y - r * .2, x - r * .6, y - r * 1.3, x, y - r * .4); ctx.bezierCurveTo(x + r * .6, y - r * 1.3, x + r * 1.6, y - r * .2, x, y + r * .9); ctx.fill(); }
+function drawNight() {
+  const [cx, cy] = w2s(0, 0), R = cam.s;
+  if (night > .02) {
+    ctx.fillStyle = `rgba(8,6,40,${night * .55})`; ctx.beginPath(); ctx.arc(cx, cy, R * 1.01, 0, TAU); ctx.fill();
+    FLIES.forEach(f => { const a = f.a + spin + Math.sin(now * .5 + f.p) * .1, r = f.r, x = cx + Math.cos(a) * r * R, y = cy + Math.sin(a) * r * R; ctx.globalAlpha = night * (.4 + .6 * Math.abs(Math.sin(now * 2 + f.p))); ctx.fillStyle = '#fff3a0'; ctx.beginPath(); ctx.arc(x, y, Math.max(1.5, R * .008), 0, TAU); ctx.fill(); });
+    ctx.globalAlpha = 1;
+  }
+}
+function drawSunMoon() {
+  const [[sx, sy], [mx, my]] = sunMoonPos(), r = Math.max(16, cam.s * .09);
+  ctx.save(); ctx.translate(sx, sy); ctx.rotate(now * .4); ctx.fillStyle = '#ffd76b';
+  for (let i = 0; i < 8; i++) { ctx.rotate(TAU / 8); ctx.beginPath(); ctx.moveTo(-r * .2, -r * 1.05); ctx.lineTo(0, -r * 1.5); ctx.lineTo(r * .2, -r * 1.05); ctx.fill(); }
+  ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.fill(); ctx.restore();
+  ctx.fillStyle = '#f4f1ff'; ctx.beginPath(); ctx.arc(mx, my, r * .8, 0, TAU); ctx.fill(); ctx.fillStyle = '#c9c3ef'; ctx.beginPath(); ctx.arc(mx - r * .25, my - r * .15, r * .18, 0, TAU); ctx.arc(mx + r * .25, my + r * .25, r * .12, 0, TAU); ctx.fill();
+}
+function drawCritter(s, u) {
+  const x = u * .62, y = u * .62, r = u * .17, wv = Math.max(wave, Math.min(1, s.hi || 0)), sleepy = !s.awake || (night > .6 && wv < .3);
+  ctx.save(); ctx.translate(x, y + (wv > .1 ? -Math.abs(Math.sin(now * 10)) * r * .5 * wv : 0));
+  ctx.fillStyle = '#fff'; ctx.strokeStyle = s.deep; ctx.lineWidth = Math.max(1.5, r * .18);
+  const arm = sleepy ? .3 : -0.6 - wv * (1 + Math.sin(now * 14) * .8);
+  ctx.beginPath(); ctx.moveTo(r * .7, -r * .1); ctx.lineTo(r * .7 + Math.cos(arm) * r * 1.1, -r * .1 + Math.sin(arm) * r * 1.1); ctx.stroke();
+  ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#222'; if (sleepy) { ctx.lineWidth = Math.max(1, r * .12); ctx.strokeStyle = '#222'; ctx.beginPath(); ctx.moveTo(-r * .5, -r * .1); ctx.lineTo(-r * .2, -r * .1); ctx.moveTo(r * .2, -r * .1); ctx.lineTo(r * .5, -r * .1); ctx.stroke(); }
+  else { ctx.beginPath(); ctx.arc(-r * .33, -r * .12, r * .13, 0, TAU); ctx.arc(r * .33, -r * .12, r * .13, 0, TAU); ctx.fill(); ctx.strokeStyle = '#222'; ctx.lineWidth = Math.max(1, r * .1); ctx.beginPath(); ctx.arc(0, r * .15, r * .35 * (.6 + wv * .6), .3, Math.PI - .3); ctx.stroke(); }
+  ctx.restore();
+  if (s.wet > 0) for (let i = 0; i < 3; i++) { const a = now * 3 + i * 2.1; ctx.globalAlpha = s.wet; star5(Math.cos(a) * u * .7, Math.sin(a) * u * .7, u * .08, '#bff0ff'); ctx.globalAlpha = 1; }
+}
 
 // ---------- drawing helpers ----------
 function blob(r, wob, t) { ctx.beginPath(); for (let i = 0; i <= 40; i++) { const a = i / 40 * TAU; const rr = r * (1 + wob * Math.sin(a * 3 + t) + wob * .6 * Math.sin(a * 5 - t * .7)); i ? ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr) : ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr); } ctx.closePath(); }
@@ -272,6 +447,7 @@ function drawIsland(s, t) {
     for (let i = 0; i < 3; i++) { const q = (now * .35 + i / 3) % 1; ctx.globalAlpha = Math.sin(q * Math.PI); ctx.font = `800 ${Math.round(u * (.22 + q * .25))}px system-ui,sans-serif`; ctx.fillText('z', u * (.45 + q * .5), -u * (.4 + q * .8)); }
     ctx.globalAlpha = 1;
   }
+  drawCritter(s, u);
   if (visited.includes(s.id)) { const sb = Math.sin(now * 3 + s.base) * u * .06; ctx.shadowColor = '#ffd76b'; ctx.shadowBlur = 12; star5(0, -u * 1.12 + sb, u * .28, '#ffd76b'); ctx.shadowBlur = 0; }
   ctx.restore();
 }
@@ -295,12 +471,13 @@ function frame(ms) {
   if (tween) { tween.t += dt / tween.dur; const k = ease(Math.min(1, tween.t)); cam.x = lerp(tween.x0, tween.x, k); cam.y = lerp(tween.y0, tween.y, k); cam.s = Math.exp(lerp(Math.log(tween.s0), Math.log(tween.s), k)); if (tween.t >= 1) { const d = tween.done; tween = null; d && d(); } }
   if (mode !== 'spin') { spin += spinV * dt; spinV *= Math.pow(.12, dt); if (phase === 'world' && Math.abs(spinV) < .02) spin += dt * .03; }
   if (fly) fly.t += dt;
+  if (phase !== 'seed') updateLife(dt);
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   // sky
   const g = ctx.createRadialGradient(W / 2, H * .45, 0, W / 2, H / 2, Math.max(W, H) * .8); g.addColorStop(0, '#2a1f6e'); g.addColorStop(1, '#07061c');
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
   const par = phase === 'seed' ? 0 : Math.log(cam.s / FIT) * 20;
-  STARS.forEach(s => { ctx.globalAlpha = .4 + .6 * Math.abs(Math.sin(now * s.d * 2 + s.p)); ctx.fillStyle = '#fff'; const x = ((s.x * W - cam.x * 30 * s.d + spin * 20 * s.d) % W + W) % W, y = ((s.y * H - cam.y * 30 * s.d - par * s.d) % H + H) % H; ctx.fillRect(x, y, s.r, s.r); });
+  STARS.forEach(s => { ctx.globalAlpha = Math.min(1, (.4 + .6 * Math.abs(Math.sin(now * s.d * 2 + s.p))) * (.7 + night * .6)); ctx.fillStyle = '#fff'; const x = ((s.x * W - cam.x * 30 * s.d + spin * 20 * s.d) % W + W) % W, y = ((s.y * H - cam.y * 30 * s.d - par * s.d) % H + H) % H; ctx.fillRect(x, y, s.r, s.r); });
   ctx.globalAlpha = 1;
 
   if (phase === 'seed') {
@@ -319,7 +496,9 @@ function frame(ms) {
       if (phaseT > .9 && phaseT < 1 && !tween && cam.s > FIT * 1.5) tweenTo(0, 0, FIT, 2.2, () => { phase = 'world'; });
       if (phaseT > 6) phase = 'world';
     }
+    drawSunMoon();
     drawPlanet();
+    if (phase !== 'burst') drawSea();
     // islands
     const revealT = phase === 'burst' ? -1 : (phase === 'reveal' ? phaseT - 1.1 : 99);
     ISL.forEach((s, i) => {
@@ -328,6 +507,7 @@ function frame(ms) {
       [s.sx, s.sy] = w2s(s.x, s.y); s.rp = IR * cam.s;
     });
     ISL.forEach(s => { if (s.sx > -s.rp * 2 && s.sx < W + s.rp * 2 && s.sy > -s.rp * 2 && s.sy < H + s.rp * 2) drawIsland(s, now); });
+    if (phase !== 'burst') { drawNight(); drawAir(); }
     // collected stars row
     const got = ISL.filter(s => visited.includes(s.id)).length;
     if (phase === 'world' && !fly) for (let i = 0; i < ISL.length - 1; i++) star5(W / 2 + (i - (ISL.length - 2) / 2) * 26, Math.max(30, 26 + (window.visualViewport ? 0 : 0)), 9, i < got ? '#ffd76b' : 'rgba(255,255,255,.16)');
@@ -336,7 +516,7 @@ function frame(ms) {
     else if (phase === 'world' && !fly && idle > 7) { const aw = ISL.filter(s => s.awake); if (aw.length) { const s = aw[Math.floor(now / 6) % aw.length]; drawHand(s.sx + s.rp * .3, s.sy + s.rp * .3, now, 'tap'); } }
   }
   // burst particles
-  burst = burst.filter(p => { p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= .96; p.vy *= .96; p.life -= dt * .8; ctx.globalAlpha = Math.max(0, p.life); ctx.fillStyle = p.c; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, TAU); ctx.fill(); return p.life > 0; });
+  burst = burst.filter(p => { p.x += p.vx * dt; p.y += p.vy * dt; if (p.g) p.vy += 520 * dt; else { p.vx *= .96; p.vy *= .96; } p.life -= dt * .8; ctx.globalAlpha = Math.max(0, p.life); ctx.fillStyle = p.c; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, TAU); ctx.fill(); return p.life > 0; });
   ctx.globalAlpha = 1;
   ripples = ripples.filter(r => { r.t += dt * 1.8; ctx.strokeStyle = r.c || '#fff'; ctx.globalAlpha = 1 - r.t; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(r.x, r.y, 10 + r.t * 50, 0, TAU); ctx.stroke(); return r.t < 1; });
   ctx.globalAlpha = 1;
@@ -360,11 +540,12 @@ function drawPlanet() {
   ctx.fillStyle = cg; ctx.beginPath(); ctx.arc(cx, cy, cr * 2.2, 0, TAU); ctx.fill();
   ctx.save(); ctx.translate(cx, cy); ctx.rotate(gg);
   ctx.fillStyle = '#ffd76b'; ctx.beginPath(); ctx.arc(0, 0, cr, 0, TAU); ctx.fill();
-  const blink = (now % 4) < .12 ? .15 : 1;
+  const asleep = night > .6 && now - wakeT > 3, blink = asleep ? .12 : (now % 4) < .12 ? .15 : 1;
   ctx.fillStyle = '#5a3200'; ctx.beginPath(); ctx.ellipse(-cr * .32, -cr * .15, cr * .1, cr * .14 * blink, 0, 0, TAU); ctx.ellipse(cr * .32, -cr * .15, cr * .1, cr * .14 * blink, 0, 0, TAU); ctx.fill();
   ctx.strokeStyle = '#5a3200'; ctx.lineWidth = Math.max(2, cr * .09); ctx.lineCap = 'round'; ctx.beginPath(); ctx.arc(0, cr * .1, cr * .38, .25, Math.PI - .25); ctx.stroke();
   ctx.fillStyle = 'rgba(255,120,140,.5)'; ctx.beginPath(); ctx.arc(-cr * .55, cr * .2, cr * .13, 0, TAU); ctx.arc(cr * .55, cr * .2, cr * .13, 0, TAU); ctx.fill();
   ctx.restore();
+  if (asleep) { ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; for (let i = 0; i < 3; i++) { const q = (now * .4 + i / 3) % 1; ctx.globalAlpha = Math.sin(q * Math.PI); ctx.font = `800 ${Math.round(cr * (.3 + q * .3))}px system-ui,sans-serif`; ctx.fillText('z', cx + cr * (.7 + q * .6), cy - cr * (.8 + q * 1.1)); } ctx.globalAlpha = 1; }
 }
 requestAnimationFrame(frame);
 })();
