@@ -160,7 +160,7 @@ cv.addEventListener('pointermove',e=>{const[wx,wy]=toWorld(e.clientX,e.clientY);
   const ex=plants.get(nk);if(ex){ex.hit=performance.now();voice(ex.t,cell.c,cell.r,A.currentTime+.01)}else{plant(cell.c,cell.r,sel);drag.planted.push(nk);drag.count++;if(drag.count>=3&&hint.stage===3){hint.stage=4;hint.t=performance.now()+1500}}return}
  if(!cell||dt<90)return;
  const G=drag.p.g&&groups.get(drag.p.g);
- if(G&&drag.orig&&!drag.split){if(drag.moved>Math.min(W,H)*.42){applyMoves([...drag.orig].map(([m,k])=>[m,KC(k),KR(k)]));leaveGroup(drag.p);drag.split=true;drag.k=keyOf(drag.p);boing();save()}else{groupDrag(G,cell);return}}
+ if(G&&drag.orig&&!drag.split){const ck=keyOf(drag.p),cpos=ck==null?[wx,wy]:cellXY(KC(ck),KR(ck));if(Math.hypot(cpos[0]-wx,cpos[1]-wy)>Math.max(L().cw,L().rh)*2.4){applyMoves([...drag.orig].map(([m,k])=>[m,KC(k),KR(k)]));leaveGroup(drag.p);drag.split=true;drag.k=keyOf(drag.p);boing();save()}else{groupDrag(G,cell);return}}
  const nk=cell.c*ROWS+cell.r;if(nk===drag.k||plants.has(nk))return;const oc=KC(drag.k);
  plants.delete(drag.k);plants.set(nk,drag.p);birds.forEach(b=>{if(b.k===drag.k)b.k=nk});drag.k=nk;drag.p.hit=performance.now();voice(drag.p.t,cell.c,cell.r,A.currentTime+.01);
  if(bedOf(oc)!==bedOf(cell.c)){zip();const[x,y]=cellXY(cell.c,cell.r);for(let i=0;i<14;i++)fx.push({x,y,vx:(Math.random()-.5)*5,vy:(Math.random()-.5)*5,life:1,col:BEDS[bedOf(cell.c)].col,sz:4})}
@@ -210,7 +210,9 @@ function applyMoves(list){const set=new Set(list.map(x=>x[0])),tk=new Set();for(
  const old=list.map(([m])=>keyOf(m));old.forEach(k=>plants.delete(k));const remap=new Map();list.forEach(([m,c,r],i)=>{plants.set(c*ROWS+r,m);remap.set(old[i],c*ROWS+r)});birds.forEach(b=>{if(remap.has(b.k))b.k=remap.get(b.k)});worms.forEach(w=>{if(remap.has(w.k))w.k=remap.get(w.k)});return true}
 function groupDrag(G,cell){const dc=cell.c-drag.c0,dr=cell.r-drag.r;const n=G.m.length,idx=G.m.indexOf(drag.p);const isEnd=G.type==='line'&&(idx===0||idx===n-1);let list;
  if(!isEnd)list=G.m.map(m=>{const k=drag.orig.get(m);return[m,KC(k)+dc,KR(k)+dr]});
- else{const ord=idx===0?[...G.m].reverse():G.m;const ok=drag.orig.get(ord[0]);list=ord.map((m,j)=>{const k=drag.orig.get(m);return[m,Math.round(KC(ok)+(cell.c-KC(ok))*j/(n-1)),m===drag.p?cell.r:KR(k)]})}
+ else{const ord=idx===0?[...G.m].reverse():G.m;const ok=drag.orig.get(ord[0]);list=ord.map((m,j)=>{const k=drag.orig.get(m);return[m,Math.round(KC(ok)+(cell.c-KC(ok))*j/(n-1)),m===drag.p?cell.r:KR(k)]})
+  const set=new Set(ord),taken=new Set();list.forEach(it=>{if(it[0]===drag.p||it[0]===ord[0]){taken.add(it[1]*ROWS+it[2])}});
+  list.forEach(it=>{if(it[0]===drag.p||it[0]===ord[0])return;for(const d of[0,1,-1,2,-2]){const c=it[1]+d;if(c<0||c>=STEPS)continue;const k=c*ROWS+it[2];const ex=plants.get(k);if(!taken.has(k)&&(!ex||set.has(ex))){it[1]=c;taken.add(k);return}}})}
  const sig=list.map(x=>x[1]+','+x[2]).join(';');if(sig===drag.sig)return;
  if(applyMoves(list)){drag.sig=sig;drag.k=keyOf(drag.p);drag.p.hit=performance.now();voice(drag.p.t,cell.c,cell.r,A.currentTime+.01);if(isEnd){G.m.forEach(m=>m.react=performance.now())}save()}}
 function pip(x,y,P){let inside=false;for(let i=0,j=P.length-1;i<P.length;j=i++){const[xi,yi]=P[i],[xj,yj]=P[j];if(((yi>y)!==(yj>y))&&(x<(xj-xi)*(y-yi)/(yj-yi)+xi))inside=!inside}return inside}
