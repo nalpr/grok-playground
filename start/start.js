@@ -332,7 +332,7 @@ function frame(ms) {
     const got = ISL.filter(s => visited.includes(s.id)).length;
     if (phase === 'world' && !fly) for (let i = 0; i < ISL.length - 1; i++) star5(W / 2 + (i - (ISL.length - 2) / 2) * 26, Math.max(30, 26 + (window.visualViewport ? 0 : 0)), 9, i < got ? '#ffd76b' : 'rgba(255,255,255,.16)');
     // hints
-    if (phase === 'world' && !fly && !spun && idle > 2.5) drawHand(W / 2, Math.min(H - 150, H / 2 + FIT * 1.15), now, 'spin');
+    if (phase === 'world' && !fly && !spun && idle > 2.5) (H / 2 + FIT * 1.15 < H - 110 ? drawHand(W / 2, H / 2 + FIT * 1.15, now, 'spin') : drawHand(Math.min(W - 110, W / 2 + FIT * 1.45), H / 2 - 20, now, 'spin'));
     else if (phase === 'world' && !fly && idle > 7) { const aw = ISL.filter(s => s.awake); if (aw.length) { const s = aw[Math.floor(now / 6) % aw.length]; drawHand(s.sx + s.rp * .3, s.sy + s.rp * .3, now, 'tap'); } }
   }
   // burst particles
