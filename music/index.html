@@ -12,12 +12,13 @@
 <style>
 html,body{margin:0;height:100%;overflow:hidden;background:#8fd3ff;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;overscroll-behavior:none}
 canvas{position:fixed;inset:0;width:100vw;height:100dvh;touch-action:none;display:block}
-#bar{position:fixed;left:0;right:0;bottom:0;padding:8px 8px calc(8px + env(safe-area-inset-bottom));display:flex;gap:6px;justify-content:center;align-items:center;background:linear-gradient(#0000,#3a7a2a55);touch-action:none;flex-wrap:nowrap}
-.b{width:min(56px,11.5vw);height:min(56px,11.5vw);border-radius:18px;border:0;background:#fffbe8;box-shadow:0 4px 0 #0003;display:grid;place-items:center;padding:0;transition:transform .12s;touch-action:none;cursor:pointer;flex:none}
+#bar{position:fixed;left:0;right:0;bottom:0;padding:8px 84px calc(10px + env(safe-area-inset-bottom)) 8px;display:flex;gap:6px;justify-content:center;align-items:center;background:linear-gradient(#0000,#3a7a2a55);touch-action:none;flex-wrap:nowrap}
+.b{width:min(60px,calc((100vw - 124px)/5));height:min(60px,calc((100vw - 124px)/5));border-radius:18px;border:0;background:#fffbe8;box-shadow:0 4px 0 #0003;display:grid;place-items:center;padding:0;transition:transform .12s;touch-action:none;cursor:pointer;flex:none}
 .b svg{width:68%;height:68%}
 .b.on{transform:translateY(-8px) scale(1.12);background:#fff;box-shadow:0 6px 0 #0003,0 0 0 4px #ffd84a}
 .b:active{transform:scale(.92)}
 .sep{width:4px}
+#top{position:fixed;top:calc(8px + env(safe-area-inset-top));right:8px;display:flex;gap:6px}#top .b{width:46px;height:46px;border-radius:14px;opacity:.92}
 #rain.held{background:#cfe8ff;transform:scale(1.15)}
 </style>
 </head>
@@ -28,8 +29,9 @@ canvas{position:fixed;inset:0;width:100vw;height:100dvh;touch-action:none;displa
   <button class="b" data-t="1" aria-label="tree"><svg viewBox="0 0 40 40"><rect x="17" y="27" width="6" height="10" fill="#9b6b3c"/><path d="M20 3 36 30H4z" fill="#3fbf5f"/></svg></button>
   <button class="b" data-t="2" aria-label="stone"><svg viewBox="0 0 40 40"><rect x="5" y="8" width="30" height="26" rx="7" fill="#9aa3b5"/><rect x="10" y="12" width="9" height="5" rx="2" fill="#fff6"/></svg></button>
   <button class="b" data-t="3" aria-label="star"><svg viewBox="0 0 40 40"><path d="M20 2l5.3 11.6 12.7 1.4-9.5 8.6 2.7 12.5L20 29.6 8.8 36.1l2.7-12.5L2 15l12.7-1.4z" fill="#ffc93c"/></svg></button>
-  <span class="sep"></span>
   <button class="b" id="rain" aria-label="rain"><svg viewBox="0 0 40 40"><path d="M11 24a7 7 0 0 1 1-14 9 9 0 0 1 17 2 6 6 0 0 1-1 12z" fill="#7aa7e0"/><g stroke="#4a8ee8" stroke-width="3" stroke-linecap="round"><path d="M13 29l-2 5M21 29l-2 5M29 29l-2 5"/></g></svg></button>
+</div>
+<div id="top">
   <button class="b" id="play" aria-label="play"><svg viewBox="0 0 40 40" id="playic"></svg></button>
   <button class="b" id="speed" aria-label="speed"><svg viewBox="0 0 40 40" id="speedic"></svg></button>
   <button class="b" id="share" aria-label="share"><svg viewBox="0 0 40 40" id="shareic"></svg></button>
@@ -158,8 +160,8 @@ const load2=load();if(load2)started=true;setIc();
 function star(x,y,R,r){g.beginPath();for(let i=0;i<10;i++){const a=-Math.PI/2+i*Math.PI/5,rr=i%2?r:R;g.lineTo(x+Math.cos(a)*rr,y+Math.sin(a)*rr)}g.closePath()}
 const ROWHUE=[0,25,45,120,170,200,260,310];
 function drawPlant(p,c,r,now){const[x,y]=cellXY(c,r);const l=L();const s=Math.min(l.cw,l.rh)*.42;
- const age=(now-p.born)/1000;const grow=age>=.6?1:1-Math.pow(1-age/.6,3)*Math.cos(age*12);const hit=Math.max(0,1-(now-p.hit)/350);
- const sc=s*grow*(1+hit*.35);const sway=Math.sin(now/600+c+r)*.06;
+ const age=(now-p.born)/1000;const grow=age>=.6?1:Math.max(.05,1-Math.pow(1-age/.6,3)*Math.cos(age*12));const hit=Math.max(0,1-(now-p.hit)/350);
+ const sc=s*grow*(1+hit*.35)*(p.t===0?1:1.25);const sway=Math.sin(now/600+c+r)*.06;
  // stem to ground
  g.strokeStyle='#4a9a3a';g.lineWidth=Math.max(2,s*.12);g.beginPath();g.moveTo(x,l.bottom+10);g.quadraticCurveTo(x+Math.sin(now/700+c)*8,(y+l.bottom)/2,x,y+sc*.5);g.stroke();
  g.save();g.translate(x,y);g.rotate(sway);
