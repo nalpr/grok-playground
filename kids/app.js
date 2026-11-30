@@ -30,7 +30,7 @@ function speak(text) {
   } catch {}
 }
 let lastSaid = '';
-function say(text, quiet) { $('caption').textContent = text; if (!quiet && text !== lastSaid) speak(text); lastSaid = text; }
+function say(text, quiet) { if (!quiet && text !== lastSaid) speak(text); lastSaid = text; const c = $('caption'); c.classList.remove('talk'); void c.offsetWidth; c.classList.add('talk'); }
 
 let actx = null;
 function audio() { if (!actx) { try { actx = new (window.AudioContext || window.webkitAudioContext)(); } catch {} } if (actx && actx.state === 'suspended') actx.resume(); return actx; }
@@ -177,6 +177,7 @@ function draw() {
   drawConstraints();
   for (const b of bodies) drawBody(b);
   scene.over && scene.over();
+  drawRipples(); drawHint();
   if (mc && mc.body) { const m = mouse.position; g.fillStyle = '#ffffff99'; g.beginPath(); g.arc(m.x, m.y, 16 * S + 6, 0, 7); g.fill(); emojiAt('✊', m.x, m.y, 30 * S + 12); }
 }
 
@@ -201,7 +202,7 @@ const api = {
   pop(text, color) { const el = $('pop'); el.textContent = text; el.style.color = color || '#fff'; el.classList.add('show'); clearTimeout(popTimer); popTimer = setTimeout(() => el.classList.remove('show'), 1600); },
 };
 function setTools(list) {
-  const t = $('tools'); t.innerHTML = ''; t.classList.toggle('compact', list.length > 6 && W < 760);
+  const t = $('tools'); t.innerHTML = ''; t.classList.toggle('compact', list.length > 6 && window.innerWidth < 760);
   for (const it of list) {
     const b = document.createElement('button'); b.className = 'tool' + (it.go ? ' go' : '') + (it.sel ? ' sel' : ''); b.setAttribute('aria-label', it.label || it.t);
     b.innerHTML = `<span class="e">${it.e}</span>${it.t ? `<span class="t">${it.t}</span>` : ''}`;
@@ -210,17 +211,55 @@ function setTools(list) {
   }
 }
 
-/* taps on the canvas (separate from Matter's drag) */
-let down = null;
-cv.addEventListener('pointerdown', (e) => { audio(); const r = cv.getBoundingClientRect(); down = { x: e.clientX - r.left, y: e.clientY - r.top, t: performance.now() }; });
-cv.addEventListener('pointerup', (e) => {
-  if (!down || !scene) return; const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
-  if (Math.hypot(x - down.x, y - down.y) < 14 && performance.now() - down.t < 450 && scene.tap) {
-    const hit = Query.point(Composite.allBodies(engine.world).filter((b) => !b.plugin.hidden), { x, y })[0];
-    scene.tap(x, y, hit);
+/* ---------- direct gestures: tap, swipe/fling, hold-drag (Matter), pinch to resize ---------- */
+let down = null; const ptrs = new Map(); let pinch = null; const ripples = []; let lastTouch = 0;
+const local = (e) => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+const visibleBodies = () => Composite.allBodies(engine.world).filter((b) => !b.plugin.hidden && b.label !== 'ground' && b.label !== 'wall');
+cv.addEventListener('pointerdown', (e) => {
+  audio(); if (!scene) return; const q = local(e); ptrs.set(e.pointerId, q); lastTouch = performance.now(); scene.touched = true;
+  ripples.push({ x: q.x, y: q.y, t: 0 });
+  if (ptrs.size === 1) { down = { ...q, t: performance.now(), hit: Query.point(visibleBodies(), q)[0] }; }
+  if (ptrs.size === 2 && scene.pinch !== false) {
+    const [p1, p2] = [...ptrs.values()], mid = { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 };
+    const target = mc.body || (down && down.hit) || Query.point(visibleBodies(), mid)[0] || Query.point(visibleBodies(), p1)[0];
+    if (target && !target.isStatic) { pinch = { b: target, d: Math.hypot(p1.x - p2.x, p1.y - p2.y), s: 1 }; mc.constraint.bodyB = null; mc.body = null; down = null; }
   }
-  down = null;
 });
+cv.addEventListener('pointermove', (e) => {
+  if (!ptrs.has(e.pointerId)) return; ptrs.set(e.pointerId, local(e));
+  if (pinch && ptrs.size >= 2) {
+    const [p1, p2] = [...ptrs.values()], d = Math.hypot(p1.x - p2.x, p1.y - p2.y), k = d / (pinch.d || 1);
+    const ns = Math.max(0.4, Math.min(3, pinch.s * k)), f = ns / pinch.s;
+    if (Math.abs(f - 1) > 0.02) { Body.scale(pinch.b, f, f); if (pinch.b.circleRadius) pinch.b.circleRadius *= 1; pinch.s = ns; pinch.d = d; blip(300 + ns * 200, 0.04, 'sine', 0.05); }
+  }
+});
+const endPtr = (e) => {
+  const had = ptrs.delete(e.pointerId); if (!had || !scene) return;
+  if (pinch) { if (ptrs.size < 2) { pinch = null; down = null; } return; }
+  if (!down) return; const q = local(e), dx = q.x - down.x, dy = q.y - down.y, dt = performance.now() - down.t, dist = Math.hypot(dx, dy);
+  if (dist < 14 && dt < 450 && scene.tap) scene.tap(q.x, q.y, Query.point(visibleBodies(), q)[0]);
+  else if (dist >= 40 && !down.hit && scene.swipe) scene.swipe(dx, dy, Math.max(60, dt));
+  down = null;
+};
+cv.addEventListener('pointerup', endPtr); cv.addEventListener('pointercancel', endPtr);
+
+/* animated hand hints: a ghost hand shows the gesture until the child tries it */
+function drawHint() {
+  const h = scene.hint; if (!h) return;
+  if (scene.touched && performance.now() - lastTouch < 9000) return;
+  const T = 1700, t = (performance.now() % T) / T, from = h.from(), to = h.to ? h.to() : from;
+  let x = from.x, y = from.y, press = false;
+  if (h.kind === 'tap') { press = t > 0.35 && t < 0.55; y += press ? 6 : 0; }
+  else if (h.kind === 'pinch') { const o = (0.5 + 0.5 * Math.sin(t * Math.PI * 2)) * 40 * S + 10; emojiAt('👆', x - o, y + 30, 46 * S + 18, -0.5); emojiAt('👆', x + o, y + 30, 46 * S + 18, 0.5); return; }
+  else { const e2 = t < 0.15 ? 0 : t > 0.75 ? 1 : (t - 0.15) / 0.6, k = e2 * e2 * (3 - 2 * e2); x = from.x + (to.x - from.x) * k; y = from.y + (to.y - from.y) * k; press = t > 0.1 && t < 0.8;
+    g.strokeStyle = '#ffffffaa'; g.lineWidth = 6; g.setLineDash([4, 12]); g.lineCap = 'round'; g.beginPath(); g.moveTo(from.x, from.y); g.lineTo(x, y); g.stroke(); g.setLineDash([]); }
+  if (press) { g.fillStyle = '#ffffff88'; g.beginPath(); g.arc(x, y, 22 * S + 8, 0, 7); g.fill(); }
+  g.globalAlpha = 0.95; emojiAt('👆', x + 8 * S, y + 30 * S + 10, 54 * S + 20, -0.2); g.globalAlpha = 1;
+}
+function drawRipples() {
+  for (let i = ripples.length - 1; i >= 0; i--) { const r = ripples[i]; r.t++; if (r.t > 24) { ripples.splice(i, 1); continue; }
+    g.strokeStyle = `rgba(255,255,255,${1 - r.t / 24})`; g.lineWidth = 5; g.beginPath(); g.arc(r.x, r.y, 10 + r.t * 3 * (S + 0.4), 0, 7); g.stroke(); }
+}
 
 function collisions(e) {
   for (const p of e.pairs) {
@@ -240,7 +279,7 @@ function startStation(id) {
   $('hub').classList.remove('active'); $('play').classList.add('active'); $('noticeBtn').hidden = true;
   $('play').style.setProperty('--accent', st.bg);
   history.replaceState(null, '', '#' + id);
-  requestAnimationFrame(() => {
+  const build = (pass) => {
     sizeCanvas(); palI = 0; progress = new Set(); noticeShown = false;
     engine = Engine.create({ enableSleeping: false });
     mc = MouseConstraint.create(engine, { mouse, constraint: { stiffness: 0.25, damping: 0.1, render: { visible: false } } });
@@ -250,9 +289,12 @@ function startStation(id) {
     Events.on(mc, 'startdrag', (e) => { blip(520, 0.08, 'triangle', 0.1); if (e.body) e.body.plugin.wow = 20; scene.grab && scene.grab(e.body); });
     scene = st.make(api); scene.station = st;
     setTools(scene.tools || []);
-    say(scene.intro || st.name);
+    // the tool bar changes the stage height: rebuild once at the real size
+    if (pass === 0 && Math.abs($('stage').getBoundingClientRect().height - H) > 2) { Events.off(engine); Engine.clear(engine); Composite.clear(engine.world, false); return build(1); }
+    $('caption').textContent = scene.icons || st.icon; say(scene.intro || st.name);
     last = 0; acc = 0; raf = requestAnimationFrame(frame);
-  });
+  };
+  requestAnimationFrame(() => build(0));
 }
 function stopStation() {
   cancelAnimationFrame(raf); raf = 0;
@@ -260,10 +302,10 @@ function stopStation() {
   engine = null; scene = null;
 }
 function goHome() {
-  stopStation(); $('play').classList.remove('active'); $('hub').classList.add('active'); history.replaceState(null, '', location.pathname); renderHub();
+  stopStation(); $('play').classList.remove('active'); $('hub').classList.add('active', 'again'); history.replaceState(null, '', location.pathname); renderHub();
   const n = Object.keys(stickers).length;
   const msg = n === 0 ? "Hi! I'm Hoot. Tap a place to play!" : n >= STATIONS.length ? 'WOW! You found every sticker! You are a real scientist!' : `You have ${n} sticker${n > 1 ? 's' : ''}! Where next?`;
-  $('hubBubble').textContent = msg; speak(msg);
+  $('hubBubble').textContent = n === 0 ? '👆 🏝️' : '⭐'.repeat(n); speak(msg);
 }
 $('homeBtn').addEventListener('click', goHome);
 let rz = 0, lastW = 0;
@@ -274,20 +316,20 @@ lastW = window.innerWidth;
 $('noticeBtn').addEventListener('click', () => openQuiz(scene.station, scene.quiz));
 function openQuiz(st, quiz) {
   const m = $('modal'); m.hidden = false; $('feedback').textContent = ''; $('sticker').hidden = true; $('modalClose').hidden = true;
-  $('q').textContent = quiz.q; speak(quiz.q);
+  $('q').textContent = quiz.icon || '🤔'; speak(quiz.q);
   const ch = $('choices'); ch.innerHTML = '';
   if (!quiz.choices) { award(st, quiz.yes); return; }
   quiz.choices.forEach((c) => {
-    const b = document.createElement('button'); b.className = 'choice'; b.innerHTML = `<span class="pic">${c.pic}</span><span>${c.t}</span>`;
+    const b = document.createElement('button'); b.className = 'choice'; b.innerHTML = `<span class="pic">${c.pic}</span>`; b.setAttribute('aria-label', c.t);
     b.addEventListener('click', () => {
       if (c.right) { b.classList.add('right'); ch.querySelectorAll('button').forEach((x) => (x.disabled = true)); award(st, quiz.yes); }
-      else { b.classList.remove('nope'); void b.offsetWidth; b.classList.add('nope'); boop(); $('feedback').textContent = quiz.no; speak(quiz.no); }
+      else { b.classList.remove('nope'); void b.offsetWidth; b.classList.add('nope'); boop(); $('feedback').textContent = '👀🔁'; speak(quiz.no); }
     });
     ch.appendChild(b);
   });
 }
 function award(st, text) {
-  $('feedback').textContent = text; speak(text + ' You got a sticker!');
+  $('feedback').textContent = '🎉'; speak(text + ' You got a sticker!');
   const s = $('sticker'); s.textContent = st.sticker; s.hidden = false; chime(); confetti();
   stickers[st.id] = 1; store.set('stickers', stickers); $('modalClose').hidden = false; $('noticeBtn').hidden = true;
 }
@@ -322,16 +364,19 @@ function makePush(api) {
   const rock = Bodies.polygon(W * 0.2, GT - 64 * S, 7, 66 * S + 10, { chamfer: { radius: 16 * S + 3 }, friction: 0.35, frictionStatic: 0.4, plugin: { fill: '#9aa3b2', face: true, speckle: true } });
   Body.setMass(rock, 9); add(shelf, bb, rock);
   let hands = 0, dir = 1, pushes = 0;
-  function push(d) {
-    dir = d; hands = 26; const J = 15 * S + 4;
+  function push(d, k = 1) {
+    dir = d; hands = 26; const J = (15 * S + 4) * k;
     for (const b of [bb, rock]) { Body.setVelocity(b, { x: b.velocity.x + (J * d) / b.mass, y: b.velocity.y - 0.5 }); b.plugin.wow = 30; }
     blip(d > 0 ? 300 : 260, 0.25, 'sawtooth', 0.06, 2.2);
     pushes++; api.bump();
     say(pushes === 1 ? 'Whoosh! The SAME push for both. The light ball zooms! The heavy rock just scoots.' : pushes === 2 ? 'Heavy things are hard to move. Light things move easily!' : ['Push again!', 'Try pulling them back!', 'You can grab them and throw them too!'][pushes % 3]);
   }
   return {
-    intro: 'Push the light ball and the heavy rock. Same push. Who goes farther?', need: 3,
-    tools: [{ e: '👈', t: 'Pull', on: () => push(-1) }, { e: '👉', t: 'Push', go: true, on: () => push(1) }],
+    intro: 'Swipe to push! The light ball and the heavy rock get the same push. Who goes farther?', need: 3,
+    icons: '🔴 🪨  👆↔️', tools: [],
+    hint: { kind: 'drag', from: () => ({ x: W * 0.12, y: (shelfY + GT) / 2 }), to: () => ({ x: W * 0.5, y: (shelfY + GT) / 2 }) },
+    swipe(dx, dy, dt) { push(Math.sign(dx) || 1, Math.max(0.5, Math.min(2.2, (Math.abs(dx) / dt) * 1.2))); },
+    tap(x) { push(x > W / 2 ? -1 : 1, 0.8); },
     over() {
       emojiAt('🪶', 26 * S + 12, shelfY - 70 * S - 30, 30 * S + 12); emojiAt('🏋️', 26 * S + 12, GT - 150 * S - 20, 30 * S + 12);
       if (hands > 0) { hands--; for (const b of [bb, rock]) emojiAt(dir > 0 ? '🫸' : '🫷', b.position.x - dir * (bodyRadius(b) + 34 * S + 8), b.position.y, 54 * S + 14); }
@@ -362,10 +407,10 @@ function makeGravity(api) {
   function reset() { held = true; landed = {}; hold(stone, W * 0.35, topY); hold(feather, W * 0.65, topY); }
   function drop() { if (!held) { reset(); setTimeout(drop, 350); return; } held = false; t0 = t; blip(700, 0.4, 'sine', 0.08, 0.4); say(air ? 'Drop! Watch them fall...' : 'No air! Drop! Watch closely...'); }
   return {
-    intro: 'Which falls faster, a feather or a stone? Tap Drop! Then try with no air.', need: 2,
-    tools: [{ e: '🌬️', t: 'Air', group: 'air', sel: true, on: () => { setAir(true); reset(); say('Air is back! Air pushes up on the soft feather.'); } },
-            { e: '🫙', t: 'No air', group: 'air', on: () => { setAir(false); reset(); say('Now there is NO air. Like on the Moon! Drop them again.'); } },
-            { e: '⬇️', t: 'Drop!', go: true, on: drop }],
+    intro: 'Which falls faster, a feather or a stone? Tap to drop them! Then press the wind button for no air.', need: 2,
+    icons: '🪶 🪨  👆⬇️', tools: [{ e: '🌬️', t: 'Air', label: 'Air on or off', on: (b) => { setAir(!air); reset(); b.querySelector('.e').textContent = air ? '🌬️' : '🌙'; say(air ? 'Air is back! Air pushes up on the soft feather.' : 'Now there is NO air. Like on the Moon! Tap to drop them again.'); } }],
+    hint: { kind: 'tap', from: () => ({ x: W / 2, y: H * 0.45 }) },
+    tap() { drop(); }, swipe(dx, dy) { if (dy > 0) drop(); },
     update() {
       t++;
       if (held) { hold(stone, W * 0.35, topY); hold(feather, W * 0.65, topY, Math.sin(t * 0.05) * 0.1); return; }
@@ -376,9 +421,9 @@ function makeGravity(api) {
       const k = other === stone ? 's' : other === feather ? 'f' : null; if (!k || landed[k]) return; landed[k] = t;
       if (landed.s && landed.f) {
         const d = landed.s - landed.f;
-        if (Math.abs(d) < 8) { api.pop('Together! 🤝'); say('They landed TOGETHER! Without air, heavy and light fall the same.'); api.bump('noair'); }
-        else if (d < 0) { api.pop('Stone first! 🪨'); say(air ? 'The stone wins! The air slowed the feather down. Now try no air!' : 'Stone first.'); if (air) api.bump('air'); }
-        else { api.pop('Feather first!'); }
+        if (Math.abs(d) < 8) { api.pop('🤝🎉'); say('They landed TOGETHER! Without air, heavy and light fall the same.'); api.bump('noair'); }
+        else if (d < 0) { api.pop('🪨 1️⃣'); say(air ? 'The stone wins! The air slowed the feather down. Now try no air!' : 'Stone first.'); if (air) api.bump('air'); }
+        else { api.pop('🪶 1️⃣'); }
       }
     },
     bg() {
@@ -425,8 +470,9 @@ function makeRamps(api) {
   }
   function reslope(d) { rampState.slope = Math.max(12, Math.min(40, rampState.slope + d)); startStation('ramps'); }
   return {
-    intro: 'Three slides: ice, grass and sand. Tap Go! Which block slides the farthest?', need: 2,
-    tools: [{ e: '🛝', t: 'Flatter', on: () => reslope(-6) }, { e: '⛰️', t: 'Steeper', on: () => reslope(6) }, { e: '🏁', t: 'Go!', go: true, on: go }],
+    intro: 'Three slides: ice, grass and sand. Tap to let go! Which block slides the farthest?', need: 2,
+    icons: '🧊 🌱 🏖️  👆', tools: [{ e: '🛝', t: 'Flatter', on: () => reslope(-6) }, { e: '⛰️', t: 'Steeper', on: () => reslope(6) }],
+    hint: { kind: 'tap', from: () => ({ x: W * 0.6, y: H * 0.5 }) }, tap() { go(); }, swipe(dx) { if (dx > 0) go(); },
     update() {
       tick++;
       if (held) { for (const L of lanes) hold(L.blk, L.start.x, L.start.y, ang); return; }
@@ -447,7 +493,7 @@ function makeRamps(api) {
         runs++; api.bump();
         const win = order[0].s.k;
         say(win === 'ice' ? (runs === 1 ? 'Ice wins! Ice is smooth and slippery. Sand is rough and grabby!' : 'Slippery ice slides far. Grabby sand stops fast. Try a steeper hill!') : 'Look where they stopped!');
-        api.pop(order[0].s.e + ' wins!'); chime();
+        api.pop(order[0].s.e + '🏆'); chime();
       }
     },
     bg() {
@@ -496,7 +542,8 @@ function makeBuild(api) {
   for (let i = 0; i < 3; i++) { shape = 'square'; const b = box(W * 0.25 + i * 4, GT - u / 2 - i * u, u, u, { friction: 0.9, frictionStatic: 1.2, restitution: 0 }); add(b); }
   shape = 'square';
   return {
-    intro: 'Build a tower up to the star! Tap the blocks, or tap the sky to drop one.', need: 2,
+    intro: 'Tap the sky to drop blocks. Build a tower up to the star! Pinch a block with two fingers to make it bigger or smaller.', need: 2, icons: '🧱⬆️⭐  👆',
+    hint: { kind: 'tap', from: () => ({ x: W * 0.55, y: goalY + 40 }) },
     tools: [pick('square', 'Block'), pick('plank', 'Plank'), pick('tri', 'Roof'), pick('ball', 'Ball'),
       { e: '🫨', t: 'Shake', on: () => { shake = 100; gx = gb.position.x; say('Earthquake! Wide towers stay standing!'); blip(80, 1.2, 'sawtooth', 0.08); api.bump('shake'); } },
       { e: '🧹', t: 'Clear', on: () => { blocks().forEach((b) => Composite.remove(engine.world, b)); done = false; boop(); } }],
@@ -506,7 +553,7 @@ function makeBuild(api) {
       if (shake > 0) { shake--; const nx = gx + Math.sin(shake * 0.55) * 9 * S * Math.min(1, shake / 30); Body.setPosition(gb, { x: nx, y: gb.position.y }, true); if (!shake) Body.setPosition(gb, { x: gx, y: gb.position.y }); }
       const bs = blocks(); if (!bs.length) return;
       const top = Math.min(...bs.filter((b) => !(mc.body === b) && Math.hypot(b.velocity.x, b.velocity.y) < 0.25).map((b) => b.bounds.min.y), Infinity);
-      if (top <= goalY + 4 && !mc.body) { tallT++; if (tallT === 70 && !done) { done = true; api.pop('So tall! ⭐'); chime(); confetti(); say('You reached the star! What a strong tower!'); api.bump('star'); } } else { tallT = 0; if (top > goalY + 60) done = false; }
+      if (top <= goalY + 4 && !mc.body) { tallT++; if (tallT === 70 && !done) { done = true; api.pop('⭐🎉'); chime(); confetti(); say('You reached the star! What a strong tower!'); api.bump('star'); } } else { tallT = 0; if (top > goalY + 60) done = false; }
     },
     bg() { drawSky('#c8efff', '#f2fbff'); },
     over() {
@@ -552,15 +599,19 @@ function makeSeesaw(api) {
   let balT = 0, wasBalanced = true, lastKey = '', tick = 0;
   const onPlank = () => animals.filter((a) => a !== mc.body && Math.abs(a.position.x - plank.position.x) < L / 2 + 10 && a.position.y < plank.position.y && a.position.y > plank.position.y - 200 * S - 60 && a.bounds.max.y < GT - 2);
   return {
-    intro: 'Help the animals balance the seesaw! Drag them on. Big ones are heavy, little ones are light.', need: 2,
-    tools: [{ e: '🔄', t: 'Again', on: () => startStation('seesaw') }],
+    intro: 'Drag the animals onto the seesaw. Can you make it balance?', need: 2, icons: '🐘 ⚖️ 🐭',
+    hint: { kind: 'drag', from: () => animals[0].position, to: () => ({ x: px - L * 0.12, y: py - 60 * S }) },
+    tools: [{ e: '🔄', t: 'Again', on: () => startStation('seesaw') }], pinch: false,
     update() {
       tick++;
-      const on = onPlank(), a = Math.abs(plank.angle), calm = Math.abs(plank.angularVelocity) < 0.004;
+      const on = onPlank();
+      // kid-friendly tolerance: when the turning pushes on both sides are nearly equal, settle the plank level
+      if (on.length >= 2) { let tq = 0, mm = 0; for (const o of on) { const t1 = o.mass * (o.position.x - plank.position.x); tq += t1; mm += Math.abs(t1); } if (mm > 1 && Math.abs(tq) / mm < 0.08) Body.setAngularVelocity(plank, plank.angularVelocity * 0.5 - plank.angle * 0.06); }
+      const a = Math.abs(plank.angle), calm = Math.abs(plank.angularVelocity) < 0.004;
       if (on.length >= 2 && a < 0.035 && calm) {
         if (++balT === 70) {
           const key = on.map((o) => o.plugin.emoji + Math.round((o.position.x - px) / (L / 8))).sort().join();
-          if (key !== lastKey || !wasBalanced) { lastKey = key; api.pop('Balanced! ⚖️'); chime(); api.bump(key); say(on.some((o) => o.plugin.w === 4) && on.some((o) => o.plugin.w === 1) ? 'Wow! The tiny mouse far away balances the big elephant close to the middle!' : 'Balanced! Same push on both sides.'); }
+          if (key !== lastKey || !wasBalanced) { lastKey = key; api.pop('⚖️😄'); chime(); api.bump(key); say(on.some((o) => o.plugin.w === 4) && on.some((o) => o.plugin.w === 1) ? 'Wow! The tiny mouse far away balances the big elephant close to the middle!' : 'Balanced! Same push on both sides.'); }
           wasBalanced = true;
         }
       } else { if (a > 0.08) wasBalanced = false; balT = 0; }
@@ -595,8 +646,9 @@ function makeBounce(api) {
   function reset() { held = true; peaks = []; balls.forEach((b, i) => { hold(b, W * kinds[i].x, topY); b.plugin.squash = 0; b.plugin.prevVy = 0; }); }
   function drop() { if (!held) { reset(); setTimeout(drop, 350); return; } held = false; drops++; blip(800, 0.5, 'sine', 0.08, 0.3); say(drops === 1 ? 'Drop! Watch how high each one bounces.' : 'Look at the dots. They show how high each ball got.'); setTimeout(() => { api.bump(); if (drops === 1) say('The springy ball keeps its bounce energy! Squishy clay goes splat and stops.'); }, 2800); }
   return {
-    intro: 'Three balls: springy, rubber and squishy clay. Tap Drop!', need: 2,
-    tools: [{ e: '⬇️', t: 'Drop!', go: true, on: drop }],
+    intro: 'Springy, rubber and squishy clay. Tap to drop them! You can also grab a ball and throw it.', need: 2,
+    icons: '🟣 🔵 🟤  👆', tools: [], hint: { kind: 'tap', from: () => ({ x: W / 2, y: H * 0.45 }) },
+    tap(x, y, hit) { if (!hit) drop(); }, swipe(dx, dy) { if (dy > 0) drop(); },
     update() {
       tick++;
       if (held) { balls.forEach((b, i) => hold(b, W * kinds[i].x, topY + Math.sin(tick * 0.06 + i) * 4)); return; }
@@ -661,7 +713,7 @@ function makeCreate(api) {
   add(body);
   const gg = -(100 + ++gid); [body, w1, w2].forEach((b) => (b.collisionFilter.group = gg));
   for (const w of [w1, w2]) add(Constraint.create({ bodyA: w, bodyB: body, pointA: { x: 0, y: 0 }, pointB: { x: w.position.x - body.position.x, y: w.position.y - body.position.y }, length: 0, stiffness: 0.9, damping: 0.1, plugin: { kind: 'join' } }));
-  const bl = spawn('balloon', W * 0.7, GT - u * 4), bx = box(W * 0.7, GT - u * 0.6, u * 0.9, u * 0.9);
+  const bl = spawn('balloon', W * 0.7, GT - u * 4), bx = box(W * 0.7, GT - u * 0.6, u * 0.9, u * 0.9); add(bx);
   add(Constraint.create({ bodyA: bl, bodyB: bx, pointA: { x: 0, y: bl.circleRadius * 1.1 }, pointB: { x: 0, y: -u * 0.4 }, length: u * 1.6, stiffness: 0.05, damping: 0.05, plugin: { kind: 'rope' } }));
   const ramp = Bodies.rectangle(W * 0.62, GT - u * 0.5, u * 4, u * 0.35, { isStatic: true, angle: -0.2, friction: 0.8, plugin: { fill: '#c98b52' } }); add(ramp);
   const TOOLS = {
@@ -673,7 +725,8 @@ function makeCreate(api) {
   };
   const T = (k, e, t) => ({ e, t, group: 't', sel: k === 'move', on: () => { tool = k; if (sel) { sel.plugin.selected = false; sel = null; } grabbable(k === 'move' || ['ball', 'box', 'tri', 'plank', 'wheel', 'balloon'].includes(k)); say(TOOLS[k]); } });
   return {
-    intro: 'Make anything! Shapes, wheels, springs and balloons. Tap the motor on a wheel to make the car go!', need: 99,
+    intro: 'Make anything! Pick a shape and tap. Pinch to make it big or small. Tap the lightning, then a wheel, to make the car go!', need: 99, icons: '🛠️ ✨',
+    hint: { kind: 'tap', from: () => ({ x: W * 0.5, y: H * 0.35 }) },
     tools: [T('move', '✋', 'Move'), T('ball', '⚪', 'Ball'), T('box', '🟦', 'Box'), T('tri', '🔺', 'Triangle'), T('plank', '➖', 'Plank'), T('wheel', '🛞', 'Wheel'), T('balloon', '🎈', 'Balloon'),
       T('join', '🔩', 'Join'), T('spring', '〰️', 'Spring'), T('pin', '📌', 'Pin'), T('motor', '⚡', 'Motor'), T('erase', '💨', 'Erase'),
       { e: '🌍', t: 'Gravity', on: (b) => { moon = !moon; engine.gravity.y = moon ? 0.18 : 1; b.querySelector('.e').textContent = moon ? '🌙' : '🌍'; say(moon ? 'Moon gravity! Everything is floaty.' : 'Earth gravity. Things fall fast again.'); } },
@@ -714,13 +767,45 @@ const STATIONS = [
   { id: 'create', name: 'Make Anything', icon: '🛠️', bg: '#ffe6f2', sh: '#f2b8d4', sticker: '💡', make: makeCreate },
 ];
 
+
+/* ---------- island hub: wordless zoom-in intro, pinch-zoom + pan, tap/zoom into a station ---------- */
+const isl = document.querySelector('.island'), hubEl = $('hub');
+const view = { s: 1, x: 0, y: 0 }; let hp = new Map(), hpinch = null, hpan = null, moved = false, entering = false;
+function applyView(anim) { isl.style.transition = anim ? 'transform .55s cubic-bezier(.3,1.2,.4,1)' : 'none'; isl.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.s})`; }
+function clampView() { view.s = Math.max(1, Math.min(3, view.s)); const r = isl.getBoundingClientRect(), lim = (view.s - 1) * 0.5; const mx = r.width / view.s * lim + 40, my = r.height / view.s * lim + 120; view.x = Math.max(-mx, Math.min(mx, view.x)); view.y = Math.max(-my, Math.min(my, view.y)); }
+function zoomInto(el, then) {
+  entering = true; const r = el.getBoundingClientRect(), ir = isl.getBoundingClientRect();
+  const cx = r.left + r.width / 2, cy = r.top + r.height / 2, k = 3.2 / view.s;
+  const ox = ir.left + ir.width / 2, oy = ir.top + ir.height / 2; // transform origin is centre
+  view.x = view.x + (innerWidth / 2 - cx) * 1 - (cx - ox) * (k - 1); view.y = view.y + (innerHeight / 2 - cy) - (cy - oy) * (k - 1); view.s *= k;
+  applyView(true); blip(500, 0.4, 'sine', 0.08, 2);
+  setTimeout(() => { then(); view.s = 1; view.x = 0; view.y = 0; applyView(false); entering = false; }, 520);
+}
+hubEl.addEventListener('pointerdown', (e) => { hp.set(e.pointerId, { x: e.clientX, y: e.clientY }); moved = false;
+  if (hp.size === 2) { const [a, b] = [...hp.values()]; hpinch = { d: Math.hypot(a.x - b.x, a.y - b.y), s: view.s, x: view.x, y: view.y, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 }; hpan = null; }
+  else if (hp.size === 1) hpan = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y };
+});
+hubEl.addEventListener('pointermove', (e) => { if (!hp.has(e.pointerId)) return; hp.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (hpinch && hp.size >= 2) { const [a, b] = [...hp.values()], d = Math.hypot(a.x - b.x, a.y - b.y); view.s = hpinch.s * d / (hpinch.d || 1); view.x = hpinch.x + ((a.x + b.x) / 2 - hpinch.mx); view.y = hpinch.y + ((a.y + b.y) / 2 - hpinch.my); moved = true; clampView(); applyView(false);
+    if (view.s > 2.6 && !entering) { const c = document.elementFromPoint(innerWidth / 2, innerHeight / 2); const st = c && c.closest('.st'); if (st) { hp.clear(); hpinch = null; zoomInto(st, () => startStation(st.dataset.id)); } } }
+  else if (hpan) { const dx = e.clientX - hpan.x, dy = e.clientY - hpan.y; if (Math.hypot(dx, dy) > 10) moved = true; if (moved) { view.x = hpan.vx + dx; view.y = hpan.vy + dy; clampView(); applyView(false); } }
+});
+const hubUp = (e) => { hp.delete(e.pointerId); if (hp.size < 2) hpinch = null; if (!hp.size) { hpan = null; if (view.s < 1.05) { view.x = 0; view.y = 0; applyView(true); } } };
+hubEl.addEventListener('pointerup', hubUp); hubEl.addEventListener('pointercancel', hubUp);
+hubEl.addEventListener('click', (e) => { if (moved) { e.stopPropagation(); e.preventDefault(); moved = false; } }, true);
+// no page zoom anywhere: the island and the play canvas own pinch
+['gesturestart', 'gesturechange'].forEach((n) => document.addEventListener(n, (e) => e.preventDefault()));
+document.addEventListener('touchmove', (e) => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
+let lastTap = 0; document.addEventListener('touchend', (e) => { const t = Date.now(); if (t - lastTap < 300) e.preventDefault(); lastTap = t; }, { passive: false });
+$('caption').closest('.cap').addEventListener('click', () => { lastSaid = ''; if (scene) say(scene.intro || ''); });
+
 function renderHub() {
   const nav = $('stations'); nav.innerHTML = '';
   for (const st of STATIONS) {
     const b = document.createElement('button'); b.className = 'st' + (st.id === 'create' ? ' create' : '');
     b.style.setProperty('--bg', st.bg); b.style.setProperty('--sh', st.sh); b.setAttribute('aria-label', st.name);
     b.innerHTML = `<span class="ic">${st.icon}</span><span class="nm">${st.name}</span>${stickers[st.id] ? `<span class="got">${st.sticker}</span>` : ''}`;
-    b.addEventListener('click', () => { audio(); blip(660, 0.08, 'triangle', 0.1); startStation(st.id); });
+    b.dataset.id = st.id; b.addEventListener('click', () => { audio(); blip(660, 0.08, 'triangle', 0.1); if (!entering) zoomInto(b, () => startStation(st.id)); });
     nav.appendChild(b);
   }
   const slots = $('slots'); slots.innerHTML = '';
