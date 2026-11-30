@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>final-beast Studio · constraint scene editor</title>
+    <meta name="description" content="A visual editor for the final-beast constraint solver: add shapes, click anchors to attach, align and distribute, then export real TypeScript." />
+    <meta property="og:title" content="final-beast Studio" />
+    <meta property="og:description" content="Build solver scenes by clicking anchors. Export the TypeScript." />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Crect x=%2210%22 y=%2210%22 width=%2280%22 height=%2280%22 rx=%2218%22 fill=%22%230d1113%22 stroke=%22%2392dbc6%22 stroke-width=%228%22/%3E%3Ccircle cx=%2250%22 cy=%2250%22 r=%2212%22 fill=%22%23ffd36b%22/%3E%3C/svg%3E" />
+    
+    
+    
+  <link rel="stylesheet" crossorigin href="./index-5m4xfvz2.css"><script type="module" crossorigin src="./index-140xj5jn.js"></script></head>
+  <body>
+    <header class="top">
+      <a class="brand" href="../"><span class="logo"></span>final-beast <b>Studio</b></a>
+      <div class="sep"></div>
+      <details id="tplmenu" class="menu">
+        <summary>Templates ▾</summary>
+        <div class="drop">
+          <button data-template="card"><b>Profile card</b><small>attach chain + linkAlignment Y</small></button>
+          <button data-template="dock"><b>Equal dock</b><small>linkDistribution equal X + Y rail</small></button>
+          <button data-template="mobile"><b>Hanging mobile</b><small>polygon vertices · fixed gaps · once</small></button>
+        </div>
+      </details>
+      <button id="new" class="ghost">New</button>
+      <button id="undo" class="ghost" title="Undo (Ctrl+Z)">↶ Undo</button>
+      <button id="redo" class="ghost" title="Redo (Ctrl+Shift+Z)">↷ Redo</button>
+      <div class="grow"></div>
+      <span id="stat" class="stat"></span>
+      <button id="exportbtn" class="export">⤓ Export TypeScript <kbd>E</kbd></button>
+    </header>
+
+    <aside class="left">
+      <h3>Shapes</h3>
+      <div class="grid2">
+        <button data-add="rect"><i class="ic rect"></i>Rect <kbd>R</kbd></button>
+        <button data-add="circle"><i class="ic circle"></i>Circle <kbd>C</kbd></button>
+        <button data-add="text"><i class="ic text">T</i>Text <kbd>T</kbd></button>
+        <button data-add="polygon"><i class="ic poly"></i>Polygon <kbd>P</kbd></button>
+      </div>
+      <h3>Tools</h3>
+      <div class="tools">
+        <button data-tool="move"><span>⇱</span>Move / select<kbd>V</kbd></button>
+        <button data-tool="attach" class="t-attach"><span>◆</span>Attach<kbd>A</kbd></button>
+        <button data-tool="alignX" class="t-align"><span>┆</span>Align X<kbd>X</kbd></button>
+        <button data-tool="alignY" class="t-align"><span>┄</span>Align Y<kbd>Y</kbd></button>
+        <button data-tool="distribute" class="t-dist"><span>⋯</span>Distribute<kbd>D</kbd></button>
+      </div>
+      <h3>Options</h3>
+      <div class="opts">
+        <div class="seg"><label><input type="radio" name="mode" value="link" checked /><span>link</span></label><label><input type="radio" name="mode" value="once" /><span>once</span></label></div>
+        <p class="tiny">link = stays solved while dragging · once = applied a single time</p>
+        <div class="seg"><label><input type="radio" name="spacing" value="equal" checked /><span>equal</span></label><label><input type="radio" name="spacing" value="fixed" /><span>fixed</span></label></div>
+        <div class="seg"><label><input type="radio" name="daxis" value="x" checked /><span>axis X</span></label><label><input type="radio" name="daxis" value="y" /><span>axis Y</span></label></div>
+        <label id="gapwrap" class="gap dim">gap <input id="gap" type="number" value="90" /></label>
+      </div>
+      <div class="legend">
+        <span><i style="--c: #ff7ab6"></i>attach</span>
+        <span><i style="--c: #7ad7ff"></i>align</span>
+        <span><i style="--c: #ffd36b"></i>distribute</span>
+      </div>
+    </aside>
+
+    <main class="stage">
+      <div id="world"></div>
+      <div class="hud">
+        <div id="hint" class="hint"></div>
+        <div id="tray" class="tray"></div>
+      </div>
+    </main>
+
+    <aside class="right">
+      <section>
+        <h3>Inspector</h3>
+        <div id="inspector"></div>
+      </section>
+      <section class="cons">
+        <h3>Constraints <span id="ccount" class="count">0</span></h3>
+        <p class="tiny">Studio-owned registry: final-beast can't list its own edges.</p>
+        <ul id="constraints"></ul>
+      </section>
+    </aside>
+
+    <div id="toasts"></div>
+
+    <div id="export" class="modal" hidden>
+      <div class="sheet">
+        <header>
+          <div>
+            <h2>Export TypeScript</h2>
+            <small id="exportmeta"></small>
+          </div>
+          <div class="grow"></div>
+          <button id="copy" class="export">Copy</button>
+          <button id="download" class="ghost">Download .ts</button>
+          <button id="closeexport" class="ghost">✕</button>
+        </header>
+        <pre><code id="code"></code></pre>
+      </div>
+    </div>
+  </body>
+</html>
