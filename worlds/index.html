@@ -176,7 +176,7 @@ function enterWorld(w,pair){cur=w;mixPair=pair||null;ents=[];trees=[];fx=[];cam.
    if(ws.some(q=>q.id==='forest')&&mode==='grow'){trees.push({x:W*.3,y:fy,g:0,len:H*.13,seed:1},{x:W*.72,y:fy,g:0,len:H*.1,seed:2})}}
  setWords();showBars();spawnCritters();savedCam=null;camT=null;
  if(pair){const k=[pair[0].id,pair[1].id].sort().join('+'),m=MIX[k];document.getElementById('title').textContent=m[1]+' '+m[0];
-   say(`${pair[0].name} plus ${pair[1].name} makes ${m[0]}! ${pair[0].shape[1]} shapes that ${pair[1].move[1].toLowerCase()}.`);toast(`${pair[0].name} + ${pair[1].name} = ${m[1]} ${m[0]}`);burst(W/2,H*.35,30);chime()}
+   say(`${pair[0].name} plus ${pair[1].name} makes ${m[0]}! ${pair[0].shape[1]} shapes that ${pair[1].move[1].toLowerCase()}.`);toast(`${pair[0].feel[0]} + ${pair[1].feel[0]} = ${m[1]}`);burst(W/2,H*.35,30);chime()}
  else{document.getElementById('title').textContent=w.feel[0]+' '+w.name;say(w.say);SND[w.id]()}}
 function setWords(){const ws=worldList(),A=ws[0],B=ws[ws.length-1];const S=id=>document.getElementById(id);
  S('wShape').textContent=A.shape[0];S('tShape').textContent=A.shape[1];
