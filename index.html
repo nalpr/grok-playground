@@ -260,6 +260,52 @@
     .polish p, .polish .kicker, .polish .go { color: #2a1236; }
     .polish:hover { box-shadow: 12px 14px 0 #f3c46b; }
 
+    /* Build a Bridge — kids card */
+    .kids-corner { margin-top: 28px; }
+    .kids-corner .label {
+      font-family: "IBM Plex Mono", ui-monospace, monospace;
+      font-size: 11px;
+      letter-spacing: .22em;
+      text-transform: uppercase;
+      color: #8fd4ff;
+      margin-bottom: 12px;
+    }
+    .kids-corner .grid {
+      grid-template-columns: repeat(auto-fit, minmax(260px, 340px));
+    }
+    .card.bridge {
+      background: linear-gradient(180deg, #7ec8ff 0 46%, #fff8e8 46%);
+      color: #2a3a45;
+      border: 4px solid #2a3a45;
+      box-shadow: 10px 10px 0 #3ad45c;
+    }
+    .card.bridge .art {
+      background:
+        linear-gradient(#7ec8ff, #c8ecff 68%, #5fbf4a 68%, #5fbf4a 78%, #4ec4ef 78%);
+    }
+    .card.bridge .art::before {
+      content: "";
+      position: absolute;
+      width: 36px; height: 36px;
+      border-radius: 50%;
+      background: #ffe566;
+      top: 12px; right: 18px;
+      box-shadow: 0 0 16px #ffe56688;
+    }
+    .card.bridge .art::after {
+      content: "";
+      position: absolute;
+      left: 18%; right: 18%;
+      top: 58%;
+      height: 12px;
+      background: #e6a04a;
+      border-radius: 8px;
+      box-shadow: 0 12px 0 #ffd23f, -48px 20px 0 7px #5fbf4a, 48px 20px 0 7px #5fbf4a;
+    }
+    .card.bridge h2 { color: #1c4a28; }
+    .card.bridge p, .card.bridge .kicker, .card.bridge .go { color: #2a3a45; }
+    .card.bridge:hover { box-shadow: 12px 14px 0 #3ad45c; transform: translateY(-7px) rotate(0.4deg); }
+
     footer {
       margin-top: 7vh;
       display: flex;
@@ -340,6 +386,18 @@
         <span class="go" style="color:#ffe14d">blast off →</span>
       </a>
     </nav>
+    <section class="kids-corner" id="kids-corner">
+      <div class="label">For little builders</div>
+      <nav class="grid" aria-label="Kids games">
+        <a class="card bridge" href="./bridge/">
+          <div class="art" aria-hidden="true"></div>
+          <span class="kicker">kids · physics</span>
+          <h2>Build a Bridge</h2>
+          <p>Tap two dots to lay a plank. Press GO and a little car drives across. If it wobbles, try a triangle!</p>
+          <span class="go">let’s build →</span>
+        </a>
+      </nav>
+    </section>
     <footer>
       <span>Built on <a href="https://github.com/nalpr/final-beast">final-beast</a> · PixiJS 8</span>
       <span>A Grok afternoon, Tehran time</span>
